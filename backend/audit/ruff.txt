@@ -1,0 +1,1028 @@
+F401 [*] `typing.Optional` imported but unused
+ --> agents\base_agent.py:2:20
+  |
+1 | from __future__ import annotations
+2 | from typing import Optional
+  |                    ^^^^^^^^
+3 |
+4 | import time
+  |
+help: Remove unused import: `typing.Optional`
+
+F401 [*] `services.llm_service.LLMService` imported but unused
+ --> agents\base_agent.py:7:34
+  |
+5 | from abc import ABC
+6 | from typing import Any
+7 | from services.llm_service import LLMService
+  |                                  ^^^^^^^^^^
+8 | from services.prompt_service import PromptService
+9 | from services.parser_service import ParserService
+  |
+help: Remove unused import: `services.llm_service.LLMService`
+
+F811 [*] Redefinition of unused `PromptService` from line 8
+  --> agents\base_agent.py:8:37
+   |
+ 6 | from typing import Any
+ 7 | from services.llm_service import LLMService
+ 8 | from services.prompt_service import PromptService
+   |                                     ------------- previous definition of `PromptService` here
+ 9 | from services.parser_service import ParserService
+10 | from services.validator_service import ValidatorService
+11 | from services.file_service import FileService
+12 | from services.prompt_service import PromptService
+   |                                     ^^^^^^^^^^^^^ `PromptService` redefined here
+13 | from utils.logger import LoggerService
+14 | from utils.logger import logger
+   |
+help: Remove definition: `PromptService`
+
+F401 [*] `utils.logger.LoggerService` imported but unused
+  --> agents\base_agent.py:13:26
+   |
+11 | from services.file_service import FileService
+12 | from services.prompt_service import PromptService
+13 | from utils.logger import LoggerService
+   |                          ^^^^^^^^^^^^^
+14 | from utils.logger import logger
+15 | from services.vector_memory import VectorMemory
+   |
+help: Remove unused import: `utils.logger.LoggerService`
+
+F401 [*] `services.vector_memory.VectorMemory` imported but unused
+  --> agents\base_agent.py:15:36
+   |
+13 | from utils.logger import LoggerService
+14 | from utils.logger import logger
+15 | from services.vector_memory import VectorMemory
+   |                                    ^^^^^^^^^^^^
+16 | from services.service_container import get_services
+   |
+help: Remove unused import: `services.vector_memory.VectorMemory`
+
+F401 [*] `copy` imported but unused
+ --> agents\coder_agent.py:3:8
+  |
+1 | from __future__ import annotations
+2 |
+3 | import copy
+  |        ^^^^
+4 | import time
+5 | from pathlib import Path
+  |
+help: Remove unused import: `copy`
+
+F401 [*] `pathlib.Path` imported but unused
+ --> agents\coder_agent.py:5:21
+  |
+3 | import copy
+4 | import time
+5 | from pathlib import Path
+  |                     ^^^^
+6 | from config.settings import settings
+7 | from agents.base_agent import BaseAgent
+  |
+help: Remove unused import: `pathlib.Path`
+
+F401 [*] `agents.base_agent.BaseAgent` imported but unused
+ --> agents\coder_agent.py:7:31
+  |
+5 | from pathlib import Path
+6 | from config.settings import settings
+7 | from agents.base_agent import BaseAgent
+  |                               ^^^^^^^^^
+8 | from models.agent_state import AgentState
+9 | from services.project_analyzer import ProjectAnalyzer
+  |
+help: Remove unused import: `agents.base_agent.BaseAgent`
+
+F401 [*] `services.context_builder.ContextBuilder` imported but unused
+  --> agents\coder_agent.py:10:38
+   |
+ 8 | from models.agent_state import AgentState
+ 9 | from services.project_analyzer import ProjectAnalyzer
+10 | from services.context_builder import ContextBuilder
+   |                                      ^^^^^^^^^^^^^^
+11 | from services.syntax_validator import SyntaxValidator
+12 | from services.formatter_service import FormatterService
+   |
+help: Remove unused import: `services.context_builder.ContextBuilder`
+
+E402 Module level import not at top of file
+  --> agents\coder_agent.py:23:1
+   |
+22 | # class CoderAgent(BaseAgent):
+23 | from agents.memory_aware_agent import MemoryAwareAgent
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+24 |
+25 | class CoderAgent(MemoryAwareAgent):
+   |
+
+F401 [*] `agents.base_agent.BaseAgent` imported but unused
+ --> agents\executor_agent.py:3:31
+  |
+1 | from __future__ import annotations
+2 |
+3 | from agents.base_agent import BaseAgent
+  |                               ^^^^^^^^^
+4 |
+5 | from models.execution_report import ExecutionReport
+  |
+help: Remove unused import: `agents.base_agent.BaseAgent`
+
+F401 [*] `models.execution_report.ExecutionReport` imported but unused
+ --> agents\executor_agent.py:5:37
+  |
+3 | from agents.base_agent import BaseAgent
+4 |
+5 | from models.execution_report import ExecutionReport
+  |                                     ^^^^^^^^^^^^^^^
+6 | from models.agent_state import AgentState
+7 | from models.execution_error import ExecutionError
+  |
+help: Remove unused import: `models.execution_report.ExecutionReport`
+
+F401 [*] `models.execution_error.ExecutionError` imported but unused
+ --> agents\executor_agent.py:7:36
+  |
+5 | from models.execution_report import ExecutionReport
+6 | from models.agent_state import AgentState
+7 | from models.execution_error import ExecutionError
+  |                                    ^^^^^^^^^^^^^^
+8 |
+9 | from services.framework_detector import FrameworkDetector
+  |
+help: Remove unused import: `models.execution_error.ExecutionError`
+
+F821 Undefined name `error`
+   --> agents\executor_agent.py:214:17
+    |
+212 |             state.retry_info,
+213 |             [
+214 |                 error.file
+    |                 ^^^^^
+215 |                 for e in report["errors"]
+216 |                 if getattr(error, "file", "")
+    |
+
+F821 Undefined name `error`
+   --> agents\executor_agent.py:216:28
+    |
+214 |                 error.file
+215 |                 for e in report["errors"]
+216 |                 if getattr(error, "file", "")
+    |                            ^^^^^
+217 |             ],
+218 |         )
+    |
+
+F821 Undefined name `repository_context`
+  --> agents\installer_agent.py:66:9
+   |
+64 |         )
+65 |
+66 |         repository_context += "\n\nPrevious Project Knowledge\n"
+   |         ^^^^^^^^^^^^^^^^^^
+67 |
+68 |         repository_context += memory
+   |
+
+F401 [*] `grpc.services` imported but unused
+ --> agents\memory_aware_agent.py:3:18
+  |
+1 | from __future__ import annotations
+2 |
+3 | from grpc import services
+  |                  ^^^^^^^^
+4 |
+5 | from agents.base_agent import BaseAgent
+  |
+help: Remove unused import: `grpc.services`
+
+F401 [*] `services.semantic_search.SemanticSearch` imported but unused
+ --> agents\memory_aware_agent.py:7:38
+  |
+5 | from agents.base_agent import BaseAgent
+6 |
+7 | from services.semantic_search import SemanticSearch
+  |                                      ^^^^^^^^^^^^^^
+8 | from services.memory_retriever import MemoryRetriever
+9 | from services.repository_context_builder import RepositoryContextBuilder
+  |
+help: Remove unused import: `services.semantic_search.SemanticSearch`
+
+F401 [*] `services.memory_retriever.MemoryRetriever` imported but unused
+  --> agents\memory_aware_agent.py:8:39
+   |
+ 7 | from services.semantic_search import SemanticSearch
+ 8 | from services.memory_retriever import MemoryRetriever
+   |                                       ^^^^^^^^^^^^^^^
+ 9 | from services.repository_context_builder import RepositoryContextBuilder
+10 | from datetime import datetime
+   |
+help: Remove unused import: `services.memory_retriever.MemoryRetriever`
+
+F401 [*] `services.repository_context_builder.RepositoryContextBuilder` imported but unused
+  --> agents\memory_aware_agent.py:9:49
+   |
+ 7 | from services.semantic_search import SemanticSearch
+ 8 | from services.memory_retriever import MemoryRetriever
+ 9 | from services.repository_context_builder import RepositoryContextBuilder
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+10 | from datetime import datetime
+11 | from models.agent_state import AgentState
+   |
+help: Remove unused import: `services.repository_context_builder.RepositoryContextBuilder`
+
+F401 [*] `services.embedding_service.EmbeddingService` imported but unused
+  --> agents\memory_aware_agent.py:12:40
+   |
+10 | from datetime import datetime
+11 | from models.agent_state import AgentState
+12 | from services.embedding_service import EmbeddingService
+   |                                        ^^^^^^^^^^^^^^^^
+13 | from services.chroma_vector_store import ChromaVectorStore
+14 | from services.sentence_transformer_provider import SentenceTransformerProvider
+   |
+help: Remove unused import: `services.embedding_service.EmbeddingService`
+
+F401 [*] `services.chroma_vector_store.ChromaVectorStore` imported but unused
+  --> agents\memory_aware_agent.py:13:42
+   |
+11 | from models.agent_state import AgentState
+12 | from services.embedding_service import EmbeddingService
+13 | from services.chroma_vector_store import ChromaVectorStore
+   |                                          ^^^^^^^^^^^^^^^^^
+14 | from services.sentence_transformer_provider import SentenceTransformerProvider
+   |
+help: Remove unused import: `services.chroma_vector_store.ChromaVectorStore`
+
+F401 [*] `services.sentence_transformer_provider.SentenceTransformerProvider` imported but unused
+  --> agents\memory_aware_agent.py:14:52
+   |
+12 | from services.embedding_service import EmbeddingService
+13 | from services.chroma_vector_store import ChromaVectorStore
+14 | from services.sentence_transformer_provider import SentenceTransformerProvider
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: Remove unused import: `services.sentence_transformer_provider.SentenceTransformerProvider`
+
+F811 Redefinition of unused `services` from line 3
+  --> agents\memory_aware_agent.py:32:5
+   |
+30 |     self,
+31 |     agent_name: str,
+32 |     services,
+   |     ^^^^^^^^ `services` redefined here
+33 | ):
+34 |         super().__init__(agent_name)
+   |
+  ::: agents\memory_aware_agent.py:3:18
+   |
+ 1 | from __future__ import annotations
+ 2 |
+ 3 | from grpc import services
+   |                  -------- previous definition of `services` here
+ 4 |
+ 5 | from agents.base_agent import BaseAgent
+   |
+help: Remove definition: `services`
+
+F811 Redefinition of unused `get_repository_memory` from line 55
+  --> agents\memory_aware_agent.py:92:9
+   |
+90 |         return memory
+91 |     
+92 |     def get_repository_memory(
+   |         ^^^^^^^^^^^^^^^^^^^^^ `get_repository_memory` redefined here
+93 |     self,
+94 |     state: AgentState,
+   |
+  ::: agents\memory_aware_agent.py:55:9
+   |
+53 |         # ---------------------------------------------------------
+54 |
+55 |     def get_repository_memory(
+   |         --------------------- previous definition of `get_repository_memory` here
+56 |         self,
+57 |         state: AgentState,
+   |
+help: Remove definition: `get_repository_memory`
+
+F811 Redefinition of unused `get_repository_memory` from line 92
+   --> agents\memory_aware_agent.py:117:9
+    |
+115 |         return memory
+116 |     
+117 |     def get_repository_memory(
+    |         ^^^^^^^^^^^^^^^^^^^^^ `get_repository_memory` redefined here
+118 |     self,
+119 |     state: AgentState,
+    |
+   ::: agents\memory_aware_agent.py:92:9
+    |
+ 90 |         return memory
+ 91 |     
+ 92 |     def get_repository_memory(
+    |         --------------------- previous definition of `get_repository_memory` here
+ 93 |     self,
+ 94 |     state: AgentState,
+    |
+help: Remove definition: `get_repository_memory`
+
+F811 Redefinition of unused `get_repository_memory` from line 117
+   --> agents\memory_aware_agent.py:149:9
+    |
+147 |         return memory
+148 |     
+149 |     def get_repository_memory(
+    |         ^^^^^^^^^^^^^^^^^^^^^ `get_repository_memory` redefined here
+150 |     self,
+151 |     state: AgentState,
+    |
+   ::: agents\memory_aware_agent.py:117:9
+    |
+115 |         return memory
+116 |     
+117 |     def get_repository_memory(
+    |         --------------------- previous definition of `get_repository_memory` here
+118 |     self,
+119 |     state: AgentState,
+    |
+help: Remove definition: `get_repository_memory`
+
+F811 Redefinition of unused `get_repository_context` from line 184
+   --> agents\memory_aware_agent.py:217:9
+    |
+215 |     # ---------------------------------------------------------
+216 |
+217 |     def get_repository_context(
+    |         ^^^^^^^^^^^^^^^^^^^^^^ `get_repository_context` redefined here
+218 |     self,
+219 |     state: AgentState,
+    |
+   ::: agents\memory_aware_agent.py:184:9
+    |
+182 |     # ---------------------------------------------------------
+183 |
+184 |     def get_repository_context(
+    |         ---------------------- previous definition of `get_repository_context` here
+185 |         self,
+186 |         state: AgentState,
+    |
+help: Remove definition: `get_repository_context`
+
+F811 Redefinition of unused `get_repository_context` from line 217
+   --> agents\memory_aware_agent.py:274:9
+    |
+272 |         return context
+273 |         
+274 |     def get_repository_context(
+    |         ^^^^^^^^^^^^^^^^^^^^^^ `get_repository_context` redefined here
+275 |         self,
+276 |         state: AgentState,
+    |
+   ::: agents\memory_aware_agent.py:217:9
+    |
+215 |     # ---------------------------------------------------------
+216 |
+217 |     def get_repository_context(
+    |         ---------------------- previous definition of `get_repository_context` here
+218 |     self,
+219 |     state: AgentState,
+    |
+help: Remove definition: `get_repository_context`
+
+F811 Redefinition of unused `build_task_context` from line 415
+   --> agents\memory_aware_agent.py:452:9
+    |
+450 |         }
+451 |     
+452 |     def build_task_context(
+    |         ^^^^^^^^^^^^^^^^^^ `build_task_context` redefined here
+453 |     self,
+454 |     state: AgentState,
+    |
+   ::: agents\memory_aware_agent.py:415:9
+    |
+413 |     # ---------------------------------------------------------
+414 |
+415 |     def build_task_context(
+    |         ------------------ previous definition of `build_task_context` here
+416 |         self,
+417 |         state: AgentState,
+    |
+help: Remove definition: `build_task_context`
+
+F811 Redefinition of unused `invoke_llm` from line 680
+   --> agents\memory_aware_agent.py:715:9
+    |
+713 |         raise last_error
+714 |
+715 |     def invoke_llm(
+    |         ^^^^^^^^^^ `invoke_llm` redefined here
+716 |     self,
+717 |     system_prompt: str,
+    |
+   ::: agents\memory_aware_agent.py:680:9
+    |
+678 |     # ---------------------------------------------------------
+679 |
+680 |     def invoke_llm(
+    |         ---------- previous definition of `invoke_llm` here
+681 |     self,
+682 |     system_prompt,
+    |
+help: Remove definition: `invoke_llm`
+
+F401 [*] `agents.base_agent.BaseAgent` imported but unused
+ --> agents\planner_agent.py:7:31
+  |
+5 | from datetime import datetime
+6 |
+7 | from agents.base_agent import BaseAgent
+  |                               ^^^^^^^^^
+8 |
+9 | from services.embedding_provider import EmbeddingProvider
+  |
+help: Remove unused import: `agents.base_agent.BaseAgent`
+
+F401 [*] `services.embedding_provider.EmbeddingProvider` imported but unused
+  --> agents\planner_agent.py:9:41
+   |
+ 7 | from agents.base_agent import BaseAgent
+ 8 |
+ 9 | from services.embedding_provider import EmbeddingProvider
+   |                                         ^^^^^^^^^^^^^^^^^
+10 | from models.agent_state import AgentState
+11 | from models.execution_plan import ExecutionPlan
+   |
+help: Remove unused import: `services.embedding_provider.EmbeddingProvider`
+
+F401 [*] `services.embedding_service.EmbeddingService` imported but unused
+  --> agents\planner_agent.py:15:40
+   |
+14 | from utils.json_utils import safe_json_load
+15 | from services.embedding_service import EmbeddingService
+   |                                        ^^^^^^^^^^^^^^^^
+16 | from services.chroma_vector_store import ChromaVectorStore
+17 | from services.semantic_search import SemanticSearch
+   |
+help: Remove unused import: `services.embedding_service.EmbeddingService`
+
+F401 [*] `services.chroma_vector_store.ChromaVectorStore` imported but unused
+  --> agents\planner_agent.py:16:42
+   |
+14 | from utils.json_utils import safe_json_load
+15 | from services.embedding_service import EmbeddingService
+16 | from services.chroma_vector_store import ChromaVectorStore
+   |                                          ^^^^^^^^^^^^^^^^^
+17 | from services.semantic_search import SemanticSearch
+18 | from services.memory_retriever import MemoryRetriever
+   |
+help: Remove unused import: `services.chroma_vector_store.ChromaVectorStore`
+
+F401 [*] `services.semantic_search.SemanticSearch` imported but unused
+  --> agents\planner_agent.py:17:38
+   |
+15 | from services.embedding_service import EmbeddingService
+16 | from services.chroma_vector_store import ChromaVectorStore
+17 | from services.semantic_search import SemanticSearch
+   |                                      ^^^^^^^^^^^^^^
+18 | from services.memory_retriever import MemoryRetriever
+19 | from services.repository_context_builder import RepositoryContextBuilder
+   |
+help: Remove unused import: `services.semantic_search.SemanticSearch`
+
+F401 [*] `services.memory_retriever.MemoryRetriever` imported but unused
+  --> agents\planner_agent.py:18:39
+   |
+16 | from services.chroma_vector_store import ChromaVectorStore
+17 | from services.semantic_search import SemanticSearch
+18 | from services.memory_retriever import MemoryRetriever
+   |                                       ^^^^^^^^^^^^^^^
+19 | from services.repository_context_builder import RepositoryContextBuilder
+20 | from services.sentence_transformer_provider import SentenceTransformerProvider
+   |
+help: Remove unused import: `services.memory_retriever.MemoryRetriever`
+
+F401 [*] `services.repository_context_builder.RepositoryContextBuilder` imported but unused
+  --> agents\planner_agent.py:19:49
+   |
+17 | from services.semantic_search import SemanticSearch
+18 | from services.memory_retriever import MemoryRetriever
+19 | from services.repository_context_builder import RepositoryContextBuilder
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+20 | from services.sentence_transformer_provider import SentenceTransformerProvider
+21 | from agents.memory_aware_agent import MemoryAwareAgent
+   |
+help: Remove unused import: `services.repository_context_builder.RepositoryContextBuilder`
+
+F401 [*] `services.sentence_transformer_provider.SentenceTransformerProvider` imported but unused
+  --> agents\planner_agent.py:20:52
+   |
+18 | from services.memory_retriever import MemoryRetriever
+19 | from services.repository_context_builder import RepositoryContextBuilder
+20 | from services.sentence_transformer_provider import SentenceTransformerProvider
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+21 | from agents.memory_aware_agent import MemoryAwareAgent
+   |
+help: Remove unused import: `services.sentence_transformer_provider.SentenceTransformerProvider`
+
+F401 [*] `copy` imported but unused
+ --> agents\reviewer_agent.py:4:8
+  |
+3 | import json
+4 | import copy 
+  |        ^^^^
+5 |
+6 | from agents.memory_aware_agent import MemoryAwareAgent
+  |
+help: Remove unused import: `copy`
+
+F823 Local variable `json` referenced before assignment
+   --> agents\reviewer_agent.py:240:22
+    |
+238 |         try:
+239 |
+240 |             report = json.loads(raw)
+    |                      ^^^^
+241 |
+242 |         except Exception:
+    |
+
+F401 [*] `services.scaffold_service.ScaffoldService` imported but unused
+ --> agents\scaffold_agent.py:5:39
+  |
+3 | from agents.base_agent import BaseAgent
+4 | from models.agent_state import AgentState
+5 | from services.scaffold_service import ScaffoldService
+  |                                       ^^^^^^^^^^^^^^^
+  |
+help: Remove unused import: `services.scaffold_service.ScaffoldService`
+
+F401 [*] `typing.Any` imported but unused
+ --> agents\workspace_agent.py:4:20
+  |
+3 | from pathlib import Path
+4 | from typing import Any
+  |                    ^^^
+5 |
+6 | from agents.base_agent import BaseAgent
+  |
+help: Remove unused import: `typing.Any`
+
+F401 [*] `fastapi.HTTPException` imported but unused
+ --> api\voice.py:1:50
+  |
+1 | from fastapi import APIRouter, UploadFile, File, HTTPException
+  |                                                  ^^^^^^^^^^^^^
+2 | from fastapi.responses import StreamingResponse
+3 | from io import BytesIO
+  |
+help: Remove unused import: `fastapi.HTTPException`
+
+F401 [*] `threading` imported but unused
+ --> automation\applications\terminal.py:4:8
+  |
+3 | import subprocess
+4 | import threading
+  |        ^^^^^^^^^
+5 | import time
+  |
+help: Remove unused import: `threading`
+
+F401 [*] `pathlib.Path` imported but unused
+ --> automation\applications\terminal.py:7:21
+  |
+5 | import time
+6 |
+7 | from pathlib import Path
+  |                     ^^^^
+8 | from dataclasses import dataclass
+  |
+help: Remove unused import: `pathlib.Path`
+
+F401 [*] `pathlib.Path` imported but unused
+ --> automation\applications\vscode.py:5:21
+  |
+3 | import shutil
+4 | import subprocess
+5 | from pathlib import Path
+  |                     ^^^^
+  |
+help: Remove unused import: `pathlib.Path`
+
+F811 [*] Redefinition of unused `datetime` from line 2
+ --> collaboration\pipeline_events.py:2:22
+  |
+1 | from __future__ import annotations
+2 | from datetime import datetime, UTC
+  |                      -------- previous definition of `datetime` here
+3 | from collections import deque
+4 | from dataclasses import dataclass
+5 | from datetime import datetime
+  |                      ^^^^^^^^ `datetime` redefined here
+6 | from typing import List, Optional
+7 | from queue import Queue
+  |
+help: Remove definition: `datetime`
+
+F811 [*] Redefinition of unused `datetime` from line 2
+ --> models\cache_metadata.py:2:22
+  |
+1 | from __future__ import annotations
+2 | from datetime import datetime, UTC
+  |                      -------- previous definition of `datetime` here
+3 |
+4 | from dataclasses import dataclass, field
+5 | from datetime import datetime
+  |                      ^^^^^^^^ `datetime` redefined here
+  |
+help: Remove definition: `datetime`
+
+F401 [*] `pathlib.Path` imported but unused
+ --> services\context_builder.py:3:21
+  |
+1 | from __future__ import annotations
+2 |
+3 | from pathlib import Path
+  |                     ^^^^
+4 |
+5 | from models.project_context import ProjectContext
+  |
+help: Remove unused import: `pathlib.Path`
+
+F401 [*] `traceback` imported but unused
+ --> services\error_analyzer.py:4:8
+  |
+3 | import re
+4 | import traceback
+  |        ^^^^^^^^^
+5 |
+6 | from models.execution_report import ExecutionError
+  |
+help: Remove unused import: `traceback`
+
+F401 [*] `typing.Optional` imported but unused
+ --> services\file_summarizer.py:3:20
+  |
+1 | from __future__ import annotations
+2 |
+3 | from typing import Optional
+  |                    ^^^^^^^^
+4 |
+5 | from models.code_chunk import CodeChunk
+  |
+help: Remove unused import: `typing.Optional`
+
+F841 Local variable `scripts` is assigned to but never used
+   --> services\framework_detector.py:149:17
+    |
+147 |                 }
+148 |
+149 |                 scripts = data.get("scripts", {})
+    |                 ^^^^^^^
+150 |
+151 |                 if "vite" in deps:
+    |
+help: Remove assignment to unused variable `scripts`
+
+F401 [*] `time` imported but unused
+  --> services\llm_service.py:20:8
+   |
+18 | """
+19 |
+20 | import time
+   |        ^^^^
+21 | from typing import List, Dict, Optional
+22 | from urllib import response
+   |
+help: Remove unused import: `time`
+
+F401 [*] `urllib.response` imported but unused
+  --> services\llm_service.py:22:20
+   |
+20 | import time
+21 | from typing import List, Dict, Optional
+22 | from urllib import response
+   |                    ^^^^^^^^
+23 |
+24 | import ollama
+   |
+help: Remove unused import: `urllib.response`
+
+F811 [*] Redefinition of unused `Optional` from line 21
+  --> services\llm_service.py:25:20
+   |
+24 | import ollama
+25 | from typing import Optional, List, Dict
+   |                    ^^^^^^^^ `Optional` redefined here
+26 | from config.settings import settings
+27 | from utils.logger import logger
+   |
+  ::: services\llm_service.py:21:32
+   |
+20 | import time
+21 | from typing import List, Dict, Optional
+   |                                -------- previous definition of `Optional` here
+22 | from urllib import response
+   |
+help: Remove definition: `Optional`
+
+F811 [*] Redefinition of unused `List` from line 21
+  --> services\llm_service.py:25:30
+   |
+24 | import ollama
+25 | from typing import Optional, List, Dict
+   |                              ^^^^ `List` redefined here
+26 | from config.settings import settings
+27 | from utils.logger import logger
+   |
+  ::: services\llm_service.py:21:20
+   |
+20 | import time
+21 | from typing import List, Dict, Optional
+   |                    ---- previous definition of `List` here
+22 | from urllib import response
+   |
+help: Remove definition: `List`
+
+F811 [*] Redefinition of unused `Dict` from line 21
+  --> services\llm_service.py:25:36
+   |
+24 | import ollama
+25 | from typing import Optional, List, Dict
+   |                                    ^^^^ `Dict` redefined here
+26 | from config.settings import settings
+27 | from utils.logger import logger
+   |
+  ::: services\llm_service.py:21:26
+   |
+20 | import time
+21 | from typing import List, Dict, Optional
+   |                          ---- previous definition of `Dict` here
+22 | from urllib import response
+   |
+help: Remove definition: `Dict`
+
+F811 Redefinition of unused `logger` from line 27
+  --> services\llm_service.py:27:26
+   |
+25 | from typing import Optional, List, Dict
+26 | from config.settings import settings
+27 | from utils.logger import logger
+   |                          ------ previous definition of `logger` here
+28 | from utils.logger import LoggerService
+29 |
+30 | logger = LoggerService.get_logger("LLM")
+   | ^^^^^^ `logger` redefined here
+31 |
+32 | logger.info("Calling model: qwen3:8b")
+   |
+help: Remove definition: `logger`
+
+F811 Redefinition of unused `response` from line 22
+   --> services\llm_service.py:109:9
+    |
+107 |         logger.info(f"Calling model: {model}")
+108 |
+109 |         response = self.client.chat(
+    |         ^^^^^^^^ `response` redefined here
+110 |             model=model,
+111 |             messages=messages,
+    |
+   ::: services\llm_service.py:22:20
+    |
+ 20 | import time
+ 21 | from typing import List, Dict, Optional
+ 22 | from urllib import response
+    |                    -------- previous definition of `response` here
+ 23 |
+ 24 | import ollama
+    |
+help: Remove definition: `response`
+
+F811 Redefinition of unused `response` from line 22
+   --> services\llm_service.py:142:9
+    |
+140 |         logger.info(f"Calling model: {model}")
+141 |
+142 |         response = self.client.chat(
+    |         ^^^^^^^^ `response` redefined here
+143 |             model=model,
+144 |             messages=messages,
+    |
+   ::: services\llm_service.py:22:20
+    |
+ 20 | import time
+ 21 | from typing import List, Dict, Optional
+ 22 | from urllib import response
+    |                    -------- previous definition of `response` here
+ 23 |
+ 24 | import ollama
+    |
+help: Remove definition: `response`
+
+F401 [*] `typing.List` imported but unused
+ --> services\memory_retriever.py:3:20
+  |
+1 | from __future__ import annotations
+2 |
+3 | from typing import List
+  |                    ^^^^
+  |
+help: Remove unused import: `typing.List`
+
+F401 [*] `concurrent.futures.process` imported but unused
+ --> services\process_manager.py:3:32
+  |
+1 | from __future__ import annotations
+2 |
+3 | from concurrent.futures import process
+  |                                ^^^^^^^
+4 | import subprocess
+5 | from pathlib import Path
+  |
+help: Remove unused import: `concurrent.futures.process`
+
+F811 [*] Redefinition of unused `subprocess` from line 4
+ --> services\process_manager.py:4:8
+  |
+3 | from concurrent.futures import process
+4 | import subprocess
+  |        ---------- previous definition of `subprocess` here
+5 | from pathlib import Path
+6 | import subprocess
+  |        ^^^^^^^^^^ `subprocess` redefined here
+7 | from models.process_info import ProcessInfo
+  |
+help: Remove definition: `subprocess`
+
+F811 Redefinition of unused `process` from line 3
+  --> services\process_manager.py:30:9
+   |
+28 |     ) -> ProcessInfo:
+29 |
+30 |         process = subprocess.Popen(
+   |         ^^^^^^^ `process` redefined here
+31 |
+32 |             command,
+   |
+  ::: services\process_manager.py:3:32
+   |
+ 1 | from __future__ import annotations
+ 2 |
+ 3 | from concurrent.futures import process
+   |                                ------- previous definition of `process` here
+ 4 | import subprocess
+ 5 | from pathlib import Path
+   |
+help: Remove definition: `process`
+
+F811 Redefinition of unused `build_from_memory` from line 63
+   --> services\repository_context_builder.py:350:9
+    |
+348 |         """
+349 |     
+350 |     def build_from_memory(
+    |         ^^^^^^^^^^^^^^^^^ `build_from_memory` redefined here
+351 |         self,
+352 |         memory: dict,
+    |
+   ::: services\repository_context_builder.py:63:9
+    |
+ 61 |     # -----------------------------------------------------
+ 62 |
+ 63 |     def build_from_memory(
+    |         ----------------- previous definition of `build_from_memory` here
+ 64 |
+ 65 |         self,
+    |
+help: Remove definition: `build_from_memory`
+
+F401 [*] `pathlib.Path` imported but unused
+ --> services\syntax_validator.py:6:21
+  |
+4 | import py_compile
+5 | import tempfile
+6 | from pathlib import Path
+  |                     ^^^^
+  |
+help: Remove unused import: `pathlib.Path`
+
+F401 [*] `sentence_transformers.SentenceTransformer` imported but unused
+  --> services\vector_memory.py:8:35
+   |
+ 7 | import chromadb
+ 8 | from sentence_transformers import SentenceTransformer
+   |                                   ^^^^^^^^^^^^^^^^^^^
+ 9 | from services.sentence_transformer_provider import SentenceTransformerProvider
+10 | from services.embedding_provider import EmbeddingProvider
+   |
+help: Remove unused import: `sentence_transformers.SentenceTransformer`
+
+F401 [*] `services.embedding_provider.EmbeddingProvider` imported but unused
+  --> services\vector_memory.py:10:41
+   |
+ 8 | from sentence_transformers import SentenceTransformer
+ 9 | from services.sentence_transformer_provider import SentenceTransformerProvider
+10 | from services.embedding_provider import EmbeddingProvider
+   |                                         ^^^^^^^^^^^^^^^^^
+11 |
+12 | class VectorMemory:
+   |
+help: Remove unused import: `services.embedding_provider.EmbeddingProvider`
+
+E402 Module level import not at top of file
+  --> tests\conftest.py:21:1
+   |
+20 | os.environ["LOQAI_TEST_MODE"] = "true"
+21 | from services.service_container import ServiceContainer
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+
+E402 Module level import not at top of file
+  --> tests\conftest.py:28:1
+   |
+26 |     workspace = Path(tempfile.mkdtemp())
+27 |     return ServiceContainer(workspace)
+28 | from models.agent_state import AgentState
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+29 | from models.retry_info import RetryInfo
+30 | @pytest.fixture
+   |
+
+E402 Module level import not at top of file
+  --> tests\conftest.py:29:1
+   |
+27 |     return ServiceContainer(workspace)
+28 | from models.agent_state import AgentState
+29 | from models.retry_info import RetryInfo
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+30 | @pytest.fixture
+31 | def sample_workspace(tmp_path):
+   |
+
+E402 Module level import not at top of file
+  --> tests\run_all.py:14:1
+   |
+12 |     sys.path.insert(0, ROOT_DIR)
+13 |
+14 | import subprocess
+   | ^^^^^^^^^^^^^^^^^
+15 |
+16 | subprocess.run(
+   |
+
+F401 [*] `agents.reviewer_agent.ReviewerAgent` imported but unused
+ --> tests\test_agent_state_transitions.py:6:35
+  |
+4 | from agents.planner_agent import PlannerAgent
+5 | from agents.coder_agent import CoderAgent
+6 | from agents.reviewer_agent import ReviewerAgent
+  |                                   ^^^^^^^^^^^^^
+7 | from agents.fix_agent import FixerAgent
+8 | from services.agent_services import AgentServices
+  |
+help: Remove unused import: `agents.reviewer_agent.ReviewerAgent`
+
+F841 Local variable `emotion` is assigned to but never used
+  --> voice\conversation_manager.py:36:9
+   |
+34 |             return ""
+35 |
+36 |         emotion = self.emotion.detect_text(
+   |         ^^^^^^^
+37 |             transcript
+38 |         )
+   |
+help: Remove assignment to unused variable `emotion`
+
+F401 [*] `voice.speech_to_text.SpeechToText` imported but unused
+  --> voice\voice_manager.py:10:34
+   |
+ 8 | from voice.voice_activity import VoiceActivityDetector
+ 9 | from voice.wake_word import WakeWordDetector
+10 | from voice.speech_to_text import SpeechToText
+   |                                  ^^^^^^^^^^^^
+11 | from voice.text_to_speech import TextToSpeech
+12 | from voice.interruption_manager import InterruptionManager
+   |
+help: Remove unused import: `voice.speech_to_text.SpeechToText`
+
+F401 [*] `voice.text_to_speech.TextToSpeech` imported but unused
+  --> voice\voice_manager.py:11:34
+   |
+ 9 | from voice.wake_word import WakeWordDetector
+10 | from voice.speech_to_text import SpeechToText
+11 | from voice.text_to_speech import TextToSpeech
+   |                                  ^^^^^^^^^^^^
+12 | from voice.interruption_manager import InterruptionManager
+13 | from voice.providers.provider_factory import ProviderFactory
+   |
+help: Remove unused import: `voice.text_to_speech.TextToSpeech`
+
+Found 77 errors.
+[*] 53 fixable with the `--fix` option (2 hidden fixes can be enabled with the `--unsafe-fixes` option).

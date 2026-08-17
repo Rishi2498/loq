@@ -1,0 +1,79 @@
+.planner-card{
+
+    background:#2b2d31;
+
+    padding:20px;
+
+    border-radius:14px;
+
+    margin:20px;
+
+    color:white;
+
+}
+
+.timeline{
+
+    margin:20px;
+
+}
+
+.phase{
+
+    display:flex;
+
+    align-items:center;
+
+    margin-bottom:20px;
+
+}
+
+.circle{
+
+    width:40px;
+
+    height:40px;
+
+    border-radius:50%;
+
+    background:#10a37f;
+
+    display:flex;
+
+    justify-content:center;
+
+    align-items:center;
+
+    color:white;
+
+    margin-right:15px;
+
+}
+
+.task-card{
+
+    background:#444654;
+
+    margin:15px;
+
+    padding:15px;
+
+    border-radius:12px;
+
+    color:white;
+
+}
+
+.task-card span{
+
+    background:#10a37f;
+
+    padding:5px 12px;
+
+    border-radius:20px;
+
+    display:inline-block;
+
+    margin-top:10px;
+
+}

@@ -1,0 +1,59 @@
+.agent-panel{
+
+    padding:20px;
+
+    background:#202123;
+
+    color:white;
+
+    width:280px;
+
+    height:100%;
+
+}
+
+.agent-card{
+
+    background:#343541;
+
+    padding:15px;
+
+    margin-bottom:15px;
+
+    border-radius:12px;
+
+}
+
+.agent-header{
+
+    display:flex;
+
+    gap:10px;
+
+    align-items:center;
+
+    margin-bottom:8px;
+
+}
+
+.progress{
+
+    height:8px;
+
+    background:#555;
+
+    border-radius:8px;
+
+    overflow:hidden;
+
+    margin-top:10px;
+
+}
+
+.progress-fill{
+
+    background:#10a37f;
+
+    height:100%;
+
+} ;

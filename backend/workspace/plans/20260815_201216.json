@@ -1,0 +1,48 @@
+{
+    "request_type": "Build",
+    "summary": "Build a simple FastAPI hello world API",
+    "goal": "Create a basic FastAPI application with a single endpoint",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "1 hour",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [],
+    "risks": [],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Repository Analysis",
+                    "description": "Scan the repository to detect framework, language, and existing structure",
+                    "objective": "Identify current project state to avoid duplication",
+                    "agent": "Workspace",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "repository_structure",
+                        "framework_detection"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "workspace_scan"
+                    ],
+                    "validation": "Confirm repository scan completes successfully",
+                    "expected_output": "Repository structure and framework detection results",
+                    "failure_recovery": "Retry scan with increased timeout",
+                    "success_criteria": "Repository scan completes without errors",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,57 @@
+.prompt-box{
+
+    width:100%;
+
+    resize:none;
+
+    background:#40414f;
+
+    border:none;
+
+    color:white;
+
+    border-radius:14px;
+
+    padding:15px;
+
+    outline:none;
+
+    font-size:16px;
+
+}
+
+.tool-button{
+
+    width:45px;
+
+    height:45px;
+
+    border:none;
+
+    background:#444654;
+
+    color:white;
+
+    border-radius:50%;
+
+    cursor:pointer;
+
+}
+
+.send-button{
+
+    width:50px;
+
+    height:50px;
+
+    border:none;
+
+    background:#10a37f;
+
+    color:white;
+
+    border-radius:50%;
+
+    cursor:pointer;
+
+}

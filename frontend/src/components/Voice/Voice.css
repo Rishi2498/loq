@@ -1,0 +1,129 @@
+.voice-container{
+
+    display:flex;
+
+    align-items:center;
+
+    gap:15px;
+
+}
+
+.voice-btn{
+
+    width:60px;
+
+    height:60px;
+
+    border-radius:50%;
+
+    border:none;
+
+    background:#10a37f;
+
+    color:white;
+
+    font-size:24px;
+
+    cursor:pointer;
+
+}
+
+.active{
+
+    background:#ef4444;
+
+}
+
+.wave{
+
+    width:60px;
+
+    height:60px;
+
+    border-radius:50%;
+
+    background:#343541;
+
+    display:flex;
+
+    align-items:center;
+
+    justify-content:center;
+
+    color:white;
+
+}
+
+.pulse{
+
+    animation:pulse 1s infinite;
+
+}
+
+@keyframes pulse{
+
+0%{
+
+transform:scale(1);
+
+}
+
+50%{
+
+transform:scale(1.2);
+
+}
+
+100%{
+
+transform:scale(1);
+
+}
+
+}
+
+.bars{
+
+    display:flex;
+
+    align-items:flex-end;
+
+    gap:3px;
+
+    height:40px;
+
+}
+
+.bar{
+
+    width:4px;
+
+    height:10px;
+
+    background:#10a37f;
+
+    animation:voice .8s infinite ease-in-out;
+
+}
+
+@keyframes voice{
+
+0%{
+
+height:10px;
+
+}
+
+50%{
+
+height:35px;
+
+}
+
+100%{
+
+height:10px;
+
+}
+
+}

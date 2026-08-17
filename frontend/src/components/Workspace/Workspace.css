@@ -1,0 +1,75 @@
+.explorer{
+
+    width:250px;
+
+    background:#202123;
+
+    color:white;
+
+    height:100%;
+
+    overflow:auto;
+
+    padding:15px;
+
+}
+
+.file-item{
+
+    padding:8px;
+
+    cursor:pointer;
+
+    border-radius:8px;
+
+}
+
+.file-item:hover{
+
+    background:#343541;
+
+}
+
+.tabs{
+
+    display:flex;
+
+    background:#202123;
+
+    border-bottom:1px solid #444;
+
+}
+
+.tab{
+
+    background:none;
+
+    border:none;
+
+    color:white;
+
+    padding:12px 20px;
+
+    cursor:pointer;
+
+}
+
+.active{
+
+    background:#343541;
+
+}
+
+.empty-code{
+
+    display:flex;
+
+    justify-content:center;
+
+    align-items:center;
+
+    height:100%;
+
+    color:#888;
+
+}

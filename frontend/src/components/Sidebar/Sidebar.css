@@ -1,0 +1,124 @@
+.sidebar{
+
+    width:280px;
+    height:100vh;
+
+    background:#202123;
+
+    color:white;
+
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+
+    border-right:1px solid #2f3136;
+
+}
+
+.sidebar-top{
+
+    padding:20px;
+
+}
+
+.logo{
+
+    margin-bottom:20px;
+
+    font-size:24px;
+
+}
+
+.new-chat-btn{
+
+    width:100%;
+
+    padding:12px;
+
+    border:none;
+
+    border-radius:8px;
+
+    cursor:pointer;
+
+    background:#10a37f;
+
+    color:white;
+
+    font-size:15px;
+
+    transition:.3s;
+
+}
+
+.new-chat-btn:hover{
+
+    background:#0c8a6d;
+
+}
+
+.sidebar-section{
+
+    padding:20px;
+
+}
+
+.section-title{
+
+    color:#8e8ea0;
+
+    margin-bottom:10px;
+
+    font-size:13px;
+
+    text-transform:uppercase;
+
+}
+
+.chat-item{
+
+    padding:12px;
+
+    border-radius:8px;
+
+    cursor:pointer;
+
+    transition:.25s;
+
+    margin-bottom:6px;
+
+}
+
+.chat-item:hover{
+
+    background:#343541;
+
+}
+
+.sidebar-bottom{
+
+    padding:20px;
+
+    border-top:1px solid #2f3136;
+
+}
+
+.voice-status{
+
+    margin-bottom:15px;
+
+    color:#10a37f;
+
+}
+
+.settings{
+
+    cursor:pointer;
+
+}
+
+.settings:hover{
+
+    color:#10a37f;
+
+}

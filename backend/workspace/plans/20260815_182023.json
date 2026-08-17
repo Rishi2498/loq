@@ -1,0 +1,53 @@
+{
+    "request_type": "Build FastAPI TODO application",
+    "summary": "Create FastAPI TODO app with SQLite, CRUD endpoints, Pydantic, and pytest. Introduce database table creation bug in POST /todos endpoint, then auto-fix test failures.",
+    "goal": "Develop TODO application with specified requirements and automated bug fixing",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Hard",
+    "estimated_duration": "4 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "Repository is empty or unknown",
+        "No existing codebase"
+    ],
+    "risks": [
+        "Potential duplicate module creation",
+        "Incorrect database schema implementation"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Repository Analysis",
+                    "description": "Scan existing repository to detect framework, language, and project structure",
+                    "objective": "Identify repository state before implementation",
+                    "agent": "Workspace",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "repository_scan"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "workspace_analysis"
+                    ],
+                    "validation": "Confirm repository state and project structure",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Fallback to default project structure",
+                    "success_criteria": "Repository scan completed successfully",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

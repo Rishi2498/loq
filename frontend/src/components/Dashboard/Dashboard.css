@@ -1,0 +1,29 @@
+.card{
+
+    background:#2b2d31;
+
+    padding:20px;
+
+    border-radius:15px;
+
+    color:white;
+
+    margin-bottom:20px;
+
+    box-shadow:0 5px 15px rgba(0,0,0,.3);
+
+}
+
+.card h3{
+
+    margin-bottom:12px;
+
+}
+
+.card p{
+
+    color:#ccc;
+
+    margin:6px 0;
+
+}
