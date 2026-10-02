@@ -1,0 +1,28 @@
+{
+  "workspace": "C:\\Users\\rishikesh\\loqai\\backend\\workspace\\smoke_full_20260919_201612",
+  "engine_error": "",
+  "final_status": "workflow_failed",
+  "errors": [
+    "Execution report not found.",
+    "Maximum recovery attempts exceeded."
+  ],
+  "agent_failures": [],
+  "generated_files": [],
+  "saved_files": [],
+  "fixed_files": [],
+  "retry_count": 6,
+  "fix_attempts": 0,
+  "validation_report": {},
+  "test_report": {},
+  "review_report": {},
+  "execution_report": "None",
+  "last_error": "Maximum recovery attempts exceeded.",
+  "planner_meta": {},
+  "order": [],
+  "plan": null,
+  "mismatches": [],
+  "task_exec_counts": {},
+  "repeated_tasks": [],
+  "tree": [],
+  "file_contents": {}
+}

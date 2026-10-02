@@ -1,4 +1,5 @@
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -8,7 +9,67 @@ from services.service_container import ServiceContainer
 
 @pytest.fixture
 def services():
-    return ServiceContainer()
+    container = ServiceContainer()
+    # Mock the LLM service to avoid real API calls
+    container.llm = MagicMock()
+    
+    # Define a deterministic valid planner response
+    mock_plan = {
+        "request_type": "create_project",
+        "summary": "Create a simple FastAPI calculator API",
+        "goal": "Implement a calculator API",
+        "overall_complexity": "medium",
+        "estimated_duration": "2 hours",
+        "requires_memory": True,
+        "requires_browser": False,
+        "requires_repository_scan": True,
+        "requires_existing_code": False,
+        "missing_information": [],
+        "assumptions": [],
+        "risks": [],
+        "phases": [
+            {
+                "phase": 1,
+                "name": "Planning",
+                "tasks": [
+                    {
+                        "id": "task_1",
+                        "title": "Define Architecture",
+                        "description": "Define the API structure",
+                        "objective": "Architecture document",
+                        "agent": "Planner",
+                        "priority": "High",
+                        "complexity": "Medium",
+                        "estimated_duration": "30m",
+                        "depends_on": [],
+                        "required_context": [],
+                        "required_files": [],
+                        "required_tools": [],
+                        "validation": "Valid architecture",
+                        "expected_output": "Architecture plan",
+                        "failure_recovery": "Retry",
+                        "success_criteria": "Plan approved"
+                    }
+                ]
+            }
+        ]
+    }
+    
+    container.llm.planner.return_value = json.dumps(mock_plan)
+    container.vector_memory = MagicMock()
+    container.vector_memory.search_text.return_value = ""
+    container.vector_memory.remember_execution_plan.return_value = None
+    container.memory_retriever = MagicMock()
+    container.memory_retriever.build_memory_package.return_value = {
+        "query": "test",
+        "repository_summary": "",
+        "relevant_files": [],
+        "relevant_chunks": [],
+        "statistics": {"files": 0, "chunks": 0},
+    }
+    container.repository_context = MagicMock()
+    container.repository_context.build_for_agent.return_value = "# Planner Context\nNo repository data."
+    return container
 
 
 def make_state():

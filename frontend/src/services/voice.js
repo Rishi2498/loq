@@ -1,4 +1,22 @@
-import api from "./api";
+import api, { BACKEND_URL } from "./api.js";
+
+// Build an absolute backend URL safely: absolute URLs never depend
+// on axios baseURL merging, the page origin, or Vite env quirks.
+export function backendUrl(path, base = BACKEND_URL) {
+    const cleanBase = String(base || "").trim().replace(/\/+$/, "");
+
+    if (!/^https?:\/\//i.test(cleanBase)) {
+        throw new Error(
+            "Backend URL misconfigured " +
+            `(${JSON.stringify(base)}). Set VITE_BACKEND_URL ` +
+            "to the LoqAI backend address, e.g. http://127.0.0.1:8000."
+        );
+    }
+
+    const clean = `/${String(path || "").replace(/^\/+/, "")}`;
+
+    return `${cleanBase}${clean}`;
+}
 
 export async function speechToText(audioBlob) {
 
@@ -7,7 +25,7 @@ export async function speechToText(audioBlob) {
     form.append("audio", audioBlob, "voice.webm");
 
     const response = await api.post(
-        "/voice/speech-to-text",
+        backendUrl("/voice/speech-to-text"),
         form,
         {
             headers: {
@@ -22,7 +40,7 @@ export async function textToSpeech(text){
 
     const response = await api.post(
 
-        "/voice/text-to-speech",
+        backendUrl("/voice/text-to-speech"),
 
         { text },
 

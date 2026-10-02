@@ -1,11 +1,86 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useVoice from "./useVoice";
+import { BACKEND_URL } from "../services/api";
+import {
+    JARVIS_COMPLETE,
+    JARVIS_ERROR,
+    JARVIS_EXECUTING,
+    JARVIS_IDLE,
+    JARVIS_SPEAKING,
+    JARVIS_THINKING,
+    useVoiceContext,
+} from "../context/VoiceContext";
+
+// Cap stored workflow events so long autonomous runs cannot grow
+// React state without bound.
+const MAX_EVENTS = 100;
 
 export default function useChat() {
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [events, setEvents] = useState([]);
+    const [requestError, setRequestError] = useState(null);
 
-    const { speak } = useVoice();
+    const { speak, stop: stopAudio } = useVoice();
+    const { setStatus } = useVoiceContext();
+
+    const controllerRef = useRef(null);
+    const cancelledRef = useRef(false);
+
+    function pushEvent(entry) {
+        setEvents(prev => [...prev.slice(-MAX_EVENTS + 1), entry]);
+    }
+
+    // ---------------------------------------------------------
+    // Cancel a running command (AbortController + audio stop)
+    // ---------------------------------------------------------
+
+    function cancel() {
+        cancelledRef.current = true;
+
+        if (controllerRef.current) {
+            controllerRef.current.abort();
+            controllerRef.current = null;
+        }
+
+        stopAudio();
+        setLoading(false);
+        setStatus(JARVIS_IDLE);
+
+        setMessages(prev => {
+            const updated = [...prev];
+
+            if (
+                updated.length &&
+                updated[updated.length - 1].streaming
+            ) {
+                updated[updated.length - 1] = {
+                    ...updated[updated.length - 1],
+                    content:
+                        `${updated[updated.length - 1].content}\n\n⏹ Cancelled.`.trim(),
+                    streaming: false,
+                };
+            }
+
+            return updated;
+        });
+    }
+
+    function clear() {
+        cancel();
+        cancelledRef.current = false;
+        setMessages([]);
+        setEvents([]);
+        setRequestError(null);
+        setStatus(JARVIS_IDLE);
+    }
+
+    // Stop audio if the chat unmounts mid-speech.
+    useEffect(() => {
+        return () => {
+            stopAudio();
+        };
+    }, [stopAudio]);
 
     // ---------------------------------------------------------
     // Format workflow event
@@ -67,7 +142,17 @@ export default function useChat() {
     // ---------------------------------------------------------
 
     async function send(prompt) {
+        // A new command always restarts from a clean slate.
+        if (controllerRef.current) {
+            controllerRef.current.abort();
+        }
+
+        controllerRef.current = new AbortController();
+        cancelledRef.current = false;
+
         setLoading(true);
+        setRequestError(null);
+        setStatus(JARVIS_THINKING);
 
         setMessages(prev => [
             ...prev,
@@ -84,7 +169,7 @@ export default function useChat() {
 
         try {
             const response = await fetch(
-                "http://127.0.0.1:8000/api/generate-stream",
+                `${BACKEND_URL}/api/generate-stream`,
                 {
                     method: "POST",
                     headers: {
@@ -93,12 +178,14 @@ export default function useChat() {
                     body: JSON.stringify({
                         prompt,
                     }),
+                    signal: controllerRef.current.signal,
                 }
             );
 
             if (!response.ok) {
-                throw new Error(
-                    `Backend returned ${response.status}`
+                throw Object.assign(
+                    new Error(`Backend returned HTTP ${response.status}`),
+                    { httpStatus: response.status }
                 );
             }
 
@@ -155,6 +242,22 @@ export default function useChat() {
             function processEvent(event) {
                 if (!event) {
                     return;
+                }
+
+                // Track every workflow event for the live
+                // execution panel (capped, plain text excluded).
+                if (event.agent || event.event) {
+                    pushEvent({
+                        agent: event.agent || null,
+                        event: event.event || null,
+                        status: event.status || null,
+                        message: event.message || "",
+                        project: event.project || null,
+                    });
+
+                    if (event.agent) {
+                        setStatus(JARVIS_EXECUTING);
+                    }
                 }
 
                 // ---------------------------------------------
@@ -334,6 +437,13 @@ export default function useChat() {
                     ? `${assistantText}${finalAnswer}`
                     : assistantText;
 
+            if (!finalContent.trim()) {
+                throw Object.assign(
+                    new Error("Stream ended with no response from Jarvis."),
+                    { disconnected: true }
+                );
+            }
+
             updateAssistant(
                 finalContent.trim(),
                 false
@@ -343,8 +453,16 @@ export default function useChat() {
             // Voice
             // -------------------------------------------------
 
-            if (finalAnswer.trim()) {
+            if (
+                !cancelledRef.current &&
+                finalAnswer.trim()
+            ) {
+                setStatus(JARVIS_SPEAKING);
                 await speak(finalAnswer);
+            }
+
+            if (!cancelledRef.current) {
+                setStatus(JARVIS_COMPLETE);
             }
 
             return {
@@ -354,17 +472,44 @@ export default function useChat() {
             };
 
         } catch (error) {
+            // Cancellation is user intent, not a backend failure.
+            if (
+                error &&
+                error.name === "AbortError"
+            ) {
+                return null;
+            }
+
             console.error(
                 "LoqAI stream error:",
                 error
             );
+
+            // Preserve the technical cause for View Details while
+            // keeping the chat bubble human-friendly.
+            let technical;
+
+            if (error && error.httpStatus) {
+                technical =
+                    `Backend returned HTTP ${error.httpStatus}. ` +
+                    `Is the LoqAI backend running on ${BACKEND_URL}?`;
+            } else if (error && error.disconnected) {
+                technical = "SSE stream disconnected with no response.";
+            } else {
+                technical =
+                    `Backend unreachable at ${BACKEND_URL}. ` +
+                    "Start the backend, then try again.";
+            }
+
+            setRequestError(technical);
+            setStatus(JARVIS_ERROR);
 
             setMessages(prev => [
                 ...prev,
                 {
                     role: "assistant",
                     content:
-                        "❌ Failed to connect to LoqAI backend.",
+                        "Sorry — I couldn't reach the LoqAI backend.",
                     streaming: false,
                 },
             ]);
@@ -372,13 +517,18 @@ export default function useChat() {
             return null;
 
         } finally {
+            controllerRef.current = null;
             setLoading(false);
         }
     }
 
     return {
         messages,
+        events,
         loading,
+        requestError,
         send,
+        cancel,
+        clear,
     };
 }

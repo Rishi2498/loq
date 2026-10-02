@@ -92,6 +92,7 @@ class LLMService:
     model: Optional[str] = None,
     history: Optional[List[Dict]] = None,
     json_mode: bool = False,
+    json_schema: Optional[Dict] = None,
     temperature: float = 0.2,
 ):
 
@@ -110,7 +111,11 @@ class LLMService:
             model=model,
             messages=messages,
             stream=False,
-            format="json" if json_mode else "",
+            format=(
+                json_schema
+                if json_schema
+                else ("json" if json_mode else "")
+            ),
             options={
                 "temperature": temperature,
             },
@@ -164,6 +169,7 @@ class LLMService:
     user_prompt: str,
     history=None,
     stream=False,
+    json_schema=None,
 ):
 
         if stream:
@@ -182,6 +188,7 @@ class LLMService:
             user_prompt=user_prompt,
             history=history,
             json_mode=True,
+            json_schema=json_schema,
             temperature=settings.PLANNER_TEMPERATURE,
         )
 

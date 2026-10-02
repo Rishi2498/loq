@@ -1,0 +1,43 @@
+{
+  "workspace": "C:\\Users\\rishikesh\\loqai\\backend\\workspace\\smoke_hello_20260919_154229",
+  "engine_status": "completed_no_exception",
+  "error": "",
+  "final_status": "workflow_failed",
+  "current_agent": "",
+  "workflow_history": [],
+  "state_workflow_history": [],
+  "planner_history": [],
+  "agent_failures": [],
+  "errors": [
+    "Execution report not found.",
+    "Maximum workflow iterations reached."
+  ],
+  "generated_files": [],
+  "saved_files": [],
+  "fixed_files": [],
+  "validation_report": {},
+  "test_report": {},
+  "review_report": {},
+  "last_error": "Maximum workflow iterations reached.",
+  "retry_count": 0,
+  "fix_attempts": 0,
+  "plan": null,
+  "execution_order": [],
+  "mismatches": [],
+  "repeated_tasks": [],
+  "tree": [],
+  "files": {
+    "main": {
+      "path": null,
+      "candidates": []
+    },
+    "requirements": {
+      "path": null,
+      "candidates": []
+    },
+    "test": {
+      "path": null,
+      "candidates": []
+    }
+  }
+}

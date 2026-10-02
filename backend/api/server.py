@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routes import router
+from api.voice import router as voice_router
 from api.middleware import RequestLoggingMiddleware
 from api.exceptions import register_exception_handlers
 # ---------------------------------------------------------
@@ -57,6 +58,11 @@ app.add_middleware(
 # ---------------------------------------------------------
 
 app.include_router(router)
+app.include_router(
+    voice_router,
+    prefix="/voice",
+    tags=["Voice"],
+)
 app.add_middleware(RequestLoggingMiddleware)
 register_exception_handlers(app)
 # ---------------------------------------------------------

@@ -146,7 +146,7 @@ class FrameworkDetector:
                     **data.get("devDependencies", {}),
                 }
 
-                scripts = data.get("scripts", {})
+                scripts = data.get("scripts") or {}
 
                 if "vite" in deps:
 
@@ -160,13 +160,46 @@ class FrameworkDetector:
 
                     info.framework = "node"
 
+                # Only report commands the project actually declares.
+                # Assuming `npm run dev` / `npm test` produced
+                # commands that fail with "Missing script" and were
+                # then offered to the user as run commands.
                 info.install_command = ["npm", "install"]
 
-                info.run_command = ["npm", "run", "dev"]
+                def _declared(name: str) -> bool:
 
-                info.build_command = ["npm", "run", "build"]
+                    body = scripts.get(name)
 
-                info.test_command = ["npm", "test"]
+                    return (
+                        isinstance(body, str)
+                        and body.strip()
+                    )
+
+                info.run_command = []
+
+                for script in ("start", "dev", "serve", "preview"):
+
+                    if _declared(script):
+
+                        info.run_command = (
+                            ["npm", "start"]
+                            if script == "start"
+                            else ["npm", "run", script]
+                        )
+
+                        break
+
+                info.build_command = (
+                    ["npm", "run", "build"]
+                    if _declared("build")
+                    else []
+                )
+
+                info.test_command = (
+                    ["npm", "test"]
+                    if _declared("test")
+                    else []
+                )
 
                 info.confidence = 1.0
 

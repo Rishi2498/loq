@@ -1,0 +1,56 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a calculator application with unknown framework and language",
+    "goal": "Develop a functional calculator application",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "4 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework",
+        "language",
+        "project_type"
+    ],
+    "assumptions": [
+        "Default framework will be selected based on common practices",
+        "Language will be determined by framework selection"
+    ],
+    "risks": [
+        "Incompatible framework/language choice may require significant rework"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Determine calculator requirements",
+                    "description": "Analyze user needs and define calculator functionality",
+                    "objective": "Establish functional and non-functional requirements",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "user_requirements"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "requirements_analysis_tool"
+                    ],
+                    "validation": "Confirm requirements align with user needs",
+                    "expected_output": "Documented requirements specification",
+                    "failure_recovery": "Re-evaluate requirements with stakeholder input",
+                    "success_criteria": "Requirements document approved by all parties",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

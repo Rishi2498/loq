@@ -1,13 +1,16 @@
 from services.executor_service import ExecutorService
 
-workspace = "workspace"
 
-report = ExecutorService.create_report(workspace)
+def test_executor_detection_report():
+    workspace = "workspace"
 
-print(report.to_dict())
+    report = ExecutorService.create_report(workspace)
 
-print(
-    ExecutorService.get_default_command(
-        report.project_type
+    print(report.to_dict())
+
+    print(
+        ExecutorService.get_default_command(
+            report.project_type
+        )
     )
-)
+    assert report is not None

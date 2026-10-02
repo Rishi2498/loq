@@ -171,21 +171,19 @@ class ExecutorService:
 
             report.success = False
 
-            report.errors.append(
-                "Execution timed out."
-            )
+            report.add_error("Execution timed out.")
 
         except FileNotFoundError as e:
 
             report.success = False
 
-            report.errors.append(str(e))
+            report.add_error(str(e))
 
         except Exception as e:
 
             report.success = False
 
-            report.errors.append(str(e))
+            report.add_error(str(e))
 
         report.duration = round(
 
@@ -211,9 +209,7 @@ class ExecutorService:
 
             report.success = False
 
-            report.errors.append(
-                "Unable to detect project type."
-            )
+            report.add_error("Unable to detect project type.")
 
             return report
 
@@ -225,7 +221,7 @@ class ExecutorService:
 
             report.success = False
 
-            report.errors.append(
+            report.add_error(
                 f"No execution command for "
                 f"{report.project_type}"
             )

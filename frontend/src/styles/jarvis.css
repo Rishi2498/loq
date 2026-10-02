@@ -1,0 +1,598 @@
+/* ===========================
+   LoqAI Jarvis command center
+   Dark futuristic theme, CSS-only motion
+=========================== */
+
+.jarvis {
+    background: radial-gradient(
+        1200px 800px at 50% -10%,
+        #0b2545 0%,
+        #0a0f1e 55%,
+        #05070d 100%
+    );
+    color: #e6f1ff;
+}
+
+.jarvis-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.15);
+}
+
+.jarvis-title {
+    letter-spacing: 6px;
+    font-weight: 700;
+    color: #7dd3fc;
+}
+
+.icon-button {
+    background: transparent;
+    color: #7dd3fc;
+    font-size: 18px;
+    padding: 6px 10px;
+    border-radius: 8px;
+}
+
+.icon-button:hover {
+    background: rgba(125, 211, 252, 0.12);
+}
+
+.jarvis-greeting {
+    text-align: center;
+    color: #93c5fd;
+    font-size: 15px;
+    margin: 4px 0 0;
+}
+
+/* ---------- Central core / orb ---------- */
+
+.jarvis-core {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 0 6px;
+}
+
+.orb {
+    position: relative;
+    width: 110px;
+    height: 110px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.orb-nucleus {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #bae6fd, #0284c7 70%);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.8);
+}
+
+.orb-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid rgba(56, 189, 248, 0.35);
+}
+
+.orb-ring-2 {
+    inset: 12px;
+    border-color: rgba(56, 189, 248, 0.2);
+}
+
+.orb-idle .orb-ring { animation: orb-spin 14s linear infinite; }
+.orb-listening .orb-nucleus {
+    background: radial-gradient(circle at 35% 35%, #fecaca, #ef4444 70%);
+    box-shadow: 0 0 30px rgba(239, 68, 68, 0.9);
+}
+.orb-listening .orb-ring { animation: orb-spin 3s linear infinite; }
+.orb-thinking .orb-ring { animation: orb-spin 5s linear infinite; }
+.orb-thinking .orb-nucleus { animation: orb-breathe 2.4s ease-in-out infinite; }
+.orb-executing .orb-ring { animation: orb-spin 1.6s linear infinite; }
+.orb-executing .orb-nucleus {
+    background: radial-gradient(circle at 35% 35%, #fef9c3, #eab308 70%);
+    box-shadow: 0 0 30px rgba(234, 179, 8, 0.9);
+}
+.orb-speaking .orb-ring { animation: orb-spin 4s linear infinite; }
+.orb-speaking .orb-nucleus {
+    background: radial-gradient(circle at 35% 35%, #bbf7d0, #22c55e 70%);
+    box-shadow: 0 0 30px rgba(34, 197, 94, 0.9);
+}
+.orb-error .orb-nucleus {
+    background: radial-gradient(circle at 35% 35%, #fecaca, #b91c1c 70%);
+    box-shadow: 0 0 30px rgba(185, 28, 28, 0.9);
+}
+.orb-complete .orb-nucleus {
+    background: radial-gradient(circle at 35% 35%, #e0e7ff, #6366f1 70%);
+    box-shadow: 0 0 30px rgba(99, 102, 241, 0.9);
+}
+
+@keyframes orb-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes orb-breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+}
+
+.orb-label {
+    margin-top: 8px;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #7dd3fc;
+}
+
+/* ---------- Command area ---------- */
+
+.jarvis-command {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.jarvis-command .prompt-box {
+    flex: 1;
+}
+
+.tool-button {
+    min-width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #1e293b;
+    color: white;
+    font-size: 16px;
+}
+
+.stop-button {
+    background: #7f1d1d;
+}
+
+.result-summary {
+    margin: 8px 18px 0;
+    font-size: 14px;
+}
+
+/* ---------- Execution drawer ---------- */
+
+.jarvis-drawer {
+    background: rgba(2, 6, 23, 0.9);
+}
+
+.drawer-toggle {
+    width: 100%;
+    background: transparent;
+    color: #7dd3fc;
+    font-size: 14px;
+    text-align: left;
+    padding: 4px 0 8px;
+}
+
+.exec-running {
+    color: #fbbf24;
+    font-size: 13px;
+}
+
+.agent-compact-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+}
+
+.agent-compact {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    background: rgba(30, 41, 59, 0.6);
+}
+
+.agent-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #64748b;
+}
+
+.agent-complete .agent-dot { background: #22c55e; }
+.agent-running .agent-dot {
+    background: #eab308;
+    animation: orb-breathe 1.2s ease-in-out infinite;
+}
+.agent-failed .agent-dot { background: #ef4444; }
+.agent-waiting { opacity: 0.55; }
+.agent-waiting .agent-dot { background: transparent; border: 1px solid #64748b; }
+
+.agent-compact-name { flex: 1; }
+.agent-compact-status {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #93c5fd;
+}
+
+.exec-meta {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 8px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1100px) {
+    .jarvis-drawer {
+        position: fixed;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: min(340px, 90vw);
+        z-index: 20;
+        border-left: 1px solid rgba(56, 189, 248, 0.2);
+    }
+}
+
+@media (max-width: 720px) {
+    .chat-window {
+        padding: 16px;
+    }
+
+    .orb {
+        width: 84px;
+        height: 84px;
+    }
+
+    .orb-nucleus {
+        width: 36px;
+        height: 36px;
+    }
+
+    .input-area {
+        padding: 10px;
+    }
+}
+/* ---------- Sidebar nav ---------- */
+
+.jarvis-sidebar .jarvis-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nav-soon {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0.55;
+    cursor: default;
+}
+
+.nav-soon:hover {
+    background: transparent;
+}
+
+.soon-tag {
+    margin-left: auto;
+    font-size: 11px;
+    color: #7dd3fc;
+    border: 1px solid rgba(125, 211, 252, 0.4);
+    border-radius: 6px;
+    padding: 1px 6px;
+}
+
+/* ---------- Welcome + examples ---------- */
+
+.jarvis-welcome {
+    text-align: center;
+    color: #bfdbfe;
+    font-size: 15px;
+    line-height: 1.7;
+    padding: 0 24px;
+}
+
+.example-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 18px 4px;
+}
+
+.example-chip {
+    background: rgba(30, 41, 59, 0.8);
+    color: #93c5fd;
+    border: 1px solid rgba(125, 211, 252, 0.25);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+}
+
+.example-chip:hover {
+    background: rgba(56, 189, 248, 0.15);
+}
+
+/* ---------- Simple progress ---------- */
+
+.simple-progress {
+    margin: 8px auto 0;
+    text-align: center;
+    font-size: 14px;
+}
+
+.progress-headline {
+    font-weight: 600;
+    color: #e6f1ff;
+}
+
+.progress-step {
+    color: #64748b;
+    font-size: 12px;
+    margin-top: 2px;
+}
+
+.progress-steps {
+    list-style: none;
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    padding: 8px 0 0;
+    flex-wrap: wrap;
+}
+
+.progress-step-item {
+    color: #94a3b8;
+}
+
+.step-done { color: #22c55e; }
+.step-active { color: #fbbf24; }
+.step-failed { color: #ef4444; }
+
+/* ---------- Result + error screens ---------- */
+
+.result-screen,
+.error-screen {
+    margin: 8px 18px 0;
+    text-align: center;
+}
+
+.result-screen {
+    border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.result-title {
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: #22c55e;
+}
+
+.result-title h2 {
+    font-size: 1.3rem;
+    color: white;
+    margin: 8px 0;
+}
+
+.result-description {
+    color: #94a3b8;
+    margin-bottom: 16px;
+    font-size: 0.95rem;
+}
+
+.result-section {
+    margin: 8px 0;
+    font-size: 0.9rem;
+    text-align: left;
+}
+
+.result-section strong {
+    color: #94a3b8;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 4px;
+}
+
+.result-section code {
+    background: #1e293b;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+}
+
+.result-section a {
+    color: #3b82f6;
+    text-decoration: none;
+}
+
+.result-status-grid {
+    display: flex;
+    gap: 12px;
+    margin: 12px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.result-status-pass {
+    color: #22c55e;
+    font-size: 0.85rem;
+    background: rgba(34, 197, 94, 0.1);
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.result-status-fail {
+    color: #ef4444;
+    font-size: 0.85rem;
+    background: rgba(239, 68, 68, 0.1);
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.result-run-commands {
+    margin: 12px 0;
+    padding: 12px;
+    background: #1e293b;
+    border-radius: 8px;
+    text-align: left;
+}
+
+.result-run-commands strong {
+    color: #94a3b8;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 8px;
+}
+
+.result-run-commands code {
+    display: block;
+    background: #0f172a;
+    padding: 6px 10px;
+    border-radius: 4px;
+    margin: 4px 0;
+    font-size: 0.85rem;
+    color: #22c55e;
+}
+
+.result-suggestions {
+    margin: 12px 0;
+    text-align: left;
+}
+
+.result-suggestions strong {
+    color: #94a3b8;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 8px;
+}
+
+.result-suggestions ul {
+    list-style: none;
+    padding: 0;
+}
+
+.result-suggestions li {
+    padding: 4px 0;
+    color: #cbd5e1;
+    font-size: 0.9rem;
+}
+
+.result-files {
+    margin: 12px 0;
+    text-align: left;
+}
+
+.result-files strong {
+    color: #94a3b8;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 8px;
+}
+
+.result-files ul {
+    list-style: none;
+    padding: 0;
+}
+
+.result-files li {
+    padding: 2px 0;
+    color: #94a3b8;
+    font-size: 0.85rem;
+}
+
+.tech-detail {
+    font-size: 12px;
+    color: #fbbf24;
+    background: rgba(127, 29, 29, 0.35);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: 10px 0 0;
+    word-break: break-word;
+}
+
+.result-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.text-button {
+    background: transparent;
+    color: #7dd3fc;
+    border: 1px solid rgba(125, 211, 252, 0.35);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 13px;
+}
+
+.text-button.primary {
+    background: #0284c7;
+    color: white;
+    border-color: transparent;
+}
+
+/* ---------- System pill + drawer ---------- */
+
+.system-pill {
+    font-size: 12px;
+    letter-spacing: 1px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(125, 211, 252, 0.35);
+    color: #7dd3fc;
+}
+
+.system-down {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.4);
+}
+
+.drawer-heading {
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #7dd3fc;
+    margin: 16px 16px 0;
+}
+
+.input-hint {
+    text-align: center;
+    font-size: 12px;
+    color: #64748b;
+    padding: 0 0 10px;
+}
+
+/* ---------- Accessibility ---------- */
+
+button:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+.send-button {
+    min-width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #0284c7;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}

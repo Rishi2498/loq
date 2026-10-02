@@ -205,6 +205,84 @@ class ValidatorService:
 
     # ----------------------------------
 
+    @staticmethod
+    def validate_requirements(text: str) -> tuple[bool, str]:
+        """
+        Ensure a Python requirements file actually lists requirements.
+
+        A requirements manifest holds one requirement per line:
+        `package`, `package>=1.2.3`, `package[extra]`, `-r other.txt`,
+        `-e .`, or `# comment`. Anything else is not a dependency
+        list.
+
+        This check exists because the historical run wrote the
+        project's Python SOURCE into requirements.txt, and validation
+        reported `requirements.txt: OK` -- a non-empty check passed a
+        file that would make `pip install -r requirements.txt` fail.
+        """
+
+        if text is None:
+            return False, "Content is None."
+
+        if not isinstance(text, str):
+            return False, "Content is not a string."
+
+        if not text.strip():
+            return False, "Content is empty."
+
+        requirement = None
+        saw_requirement = False
+
+        for number, raw in enumerate(text.splitlines(), 1):
+            line = raw.strip()
+
+            if not line or line.startswith("#"):
+                continue
+
+            if line.startswith("-"):
+                # `-r other.txt`, `-e .`, `--index-url ...`
+                if not re.match(
+                    r"^-(r|e|f|index-url|find-links|extra-index-url|"
+                    r"constraint|require-hashes|c)\b",
+                    line,
+                ):
+                    return (
+                        False,
+                        f"Not a valid requirement line "
+                        f"{number}: {line!r}",
+                    )
+                continue
+
+            # A plain package name with an optional version spec,
+            # extras and environment marker.
+            if not re.match(
+                r"^[A-Za-z0-9][A-Za-z0-9._-]*"
+                r"(\[[A-Za-z0-9,._-]+\])?"
+                r"([<>=!~]=?.+)?"
+                r"(\s*;.*)?$",
+                line,
+            ):
+                return (
+                    False,
+                    f"Not a valid requirement line "
+                    f"{number}: {line!r}",
+                )
+
+            saw_requirement = True
+
+            if requirement is None:
+                requirement = line.split(";")[0].strip()
+
+        if not saw_requirement:
+            return (
+                False,
+                "No dependency requirement found.",
+            )
+
+        return True, "OK"
+
+    # ----------------------------------
+
         # ----------------------------------------------------------
 
     @staticmethod

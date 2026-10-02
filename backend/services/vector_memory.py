@@ -50,7 +50,13 @@ class VectorMemory:
         metadata: dict | None = None,
     ) -> str:
 
+        if not isinstance(text, str) or not text.strip():
+            return ""
+
         embedding = self.embedding_provider.embed(text)
+
+        if not embedding:
+            return ""
 
         document_id = str(uuid.uuid4())
 

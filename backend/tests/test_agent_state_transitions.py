@@ -1,3 +1,6 @@
+import json
+from unittest.mock import MagicMock
+
 import pytest
 
 from models.agent_state import AgentState
@@ -5,12 +8,59 @@ from agents.planner_agent import PlannerAgent
 from agents.coder_agent import CoderAgent
 from agents.reviewer_agent import ReviewerAgent
 from agents.fix_agent import FixerAgent
-from services.agent_services import AgentServices
+from services.service_container import ServiceContainer
+
+MOCK_PLAN = {
+    "request_type": "create_project",
+    "summary": "Build hello world API",
+    "goal": "Hello world API",
+    "overall_complexity": "medium",
+    "estimated_duration": "1 hour",
+    "requires_memory": True,
+    "requires_browser": False,
+    "requires_repository_scan": True,
+    "requires_existing_code": False,
+    "missing_information": [],
+    "assumptions": [],
+    "risks": [],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define requirements",
+                    "description": "Define specs",
+                    "objective": "Specs",
+                    "agent": "Planner",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15m",
+                    "depends_on": [],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "v",
+                    "expected_output": "specs",
+                    "failure_recovery": "retry",
+                    "success_criteria": "done",
+                }
+            ],
+        }
+    ],
+}
 
 
 @pytest.fixture
 def services():
-    return AgentServices()
+    container = ServiceContainer()
+    container.llm = MagicMock()
+    container.llm.planner.return_value = json.dumps(MOCK_PLAN)
+    container.llm.generate.return_value = 'print("hello")'
+    container.vector_memory = MagicMock()
+    container.vector_memory.search_text.return_value = ""
+    return container
 
 
 def make_state():

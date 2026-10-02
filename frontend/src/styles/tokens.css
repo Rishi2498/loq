@@ -1,0 +1,165 @@
+/* ============================================================
+   LoqAI design tokens
+   Single source of truth for colour, spacing, radius, motion.
+   ============================================================ */
+
+:root {
+  /* -----------------------------------------
+     Surfaces: obsidian -> navy -> charcoal
+     ----------------------------------------- */
+  --surface-void: #05070c;
+  --surface-base: #080b12;
+  --surface-sunken: #0a0e16;
+  --surface-1: #0e131d;
+  --surface-2: #131926;
+  --surface-3: #1a2130;
+  --surface-raised: #1f2836;
+
+  /* -----------------------------------------
+     Borders: soft, cool, never harsh
+     ----------------------------------------- */
+  --border-subtle: rgba(120, 160, 200, 0.08);
+  --border: rgba(120, 165, 210, 0.14);
+  --border-strong: rgba(125, 180, 230, 0.26);
+  --border-accent: rgba(56, 189, 248, 0.42);
+
+  /* -----------------------------------------
+     Text
+     ----------------------------------------- */
+  --text-primary: #e8eef7;
+  --text-secondary: #a8b6cb;
+  --text-muted: #7b8aa3;
+  --text-faint: #5a6880;
+  --text-inverse: #06090f;
+
+  /* -----------------------------------------
+     Accent: electric cyan, restrained blue
+     ----------------------------------------- */
+  --accent: #38bdf8;
+  --accent-bright: #7dd3fc;
+  --accent-deep: #0ea5e9;
+  --accent-dim: #075985;
+  --accent-glow: rgba(56, 189, 248, 0.16);
+  --accent-wash: rgba(56, 189, 248, 0.07);
+
+  --info: #60a5fa;
+  --info-wash: rgba(96, 165, 250, 0.1);
+
+  /* -----------------------------------------
+     Semantic status
+     ----------------------------------------- */
+  --success: #34d399;
+  --success-wash: rgba(52, 211, 153, 0.1);
+  --success-border: rgba(52, 211, 153, 0.28);
+
+  --warning: #fbbf24;
+  --warning-wash: rgba(251, 191, 36, 0.1);
+  --warning-border: rgba(251, 191, 36, 0.28);
+
+  --danger: #f87171;
+  --danger-wash: rgba(248, 113, 113, 0.1);
+  --danger-border: rgba(248, 113, 113, 0.3);
+
+  --neutral-wash: rgba(148, 163, 184, 0.08);
+
+  /* -----------------------------------------
+     Terminal palette
+     ----------------------------------------- */
+  --term-bg: #060910;
+  --term-text: #b9c8db;
+  --term-dim: #6d7f96;
+  --term-timestamp: #4f5f74;
+
+  /* -----------------------------------------
+     Typography
+     ----------------------------------------- */
+  --font-sans: "Inter", "Segoe UI", system-ui,
+    -apple-system, "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono",
+    "Consolas", "Liberation Mono", monospace;
+
+  --text-xs: 0.6875rem;   /* 11px */
+  --text-sm: 0.75rem;     /* 12px */
+  --text-base: 0.8125rem; /* 13px */
+  --text-md: 0.875rem;    /* 14px */
+  --text-lg: 1rem;        /* 16px */
+  --text-xl: 1.25rem;     /* 20px */
+  --text-2xl: 1.625rem;   /* 26px */
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.55;
+
+  --tracking-wide: 0.06em;
+  --tracking-wider: 0.12em;
+
+  /* -----------------------------------------
+     Spacing scale (4px base)
+     ----------------------------------------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* -----------------------------------------
+     Radius
+     ----------------------------------------- */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  /* -----------------------------------------
+     Elevation: subtle, never heavy
+     ----------------------------------------- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.5);
+  --shadow-accent: 0 0 0 1px var(--border-accent),
+    0 8px 28px rgba(14, 165, 233, 0.14);
+
+  /* -----------------------------------------
+     Motion: purposeful and short
+     ----------------------------------------- */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 280ms;
+
+  /* -----------------------------------------
+     Layout metrics
+     ----------------------------------------- */
+  --sidebar-width: 264px;
+  --sidebar-width-collapsed: 64px;
+  --console-width: 400px;
+  --topbar-height: 52px;
+
+  --focus-ring: 0 0 0 2px var(--surface-base),
+    0 0 0 4px var(--accent-deep);
+}
+
+/* Respect the OS reduced-motion preference globally. Animations
+   are decorative; the UI must remain fully usable without them. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

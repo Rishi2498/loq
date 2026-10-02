@@ -6,6 +6,9 @@ from datetime import datetime
 from typing import List, Optional
 from queue import Queue
 
+import itertools
+import threading
+
 # ---------------------------------------------------------
 # Event
 # ---------------------------------------------------------
@@ -42,6 +45,71 @@ class PipelineEvents:
         self._stream = Queue()
         self._queue = deque()
 
+        # -----------------------------------------
+        # Live subscribers
+        #
+        # `add()` is called from the synchronous agent loop running on
+        # a worker thread, while SSE delivery runs on the asyncio event
+        # loop. Subscribers let a live stream receive each event as it
+        # happens instead of replaying history after the workflow has
+        # already finished.
+        #
+        # The lock makes subscribe/unsubscribe safe against concurrent
+        # add() calls from the workflow thread.
+        # -----------------------------------------
+
+        self._subscribers: dict[int, "queue.Queue[dict]"] = {}
+
+        self._subscriber_ids = itertools.count(1)
+
+        self._lock = threading.Lock()
+
+    def subscribe(self) -> "tuple[int, Queue]":
+        """
+        Register a live subscriber.
+
+        Returns (subscriber_id, queue). Every subsequent `add()` is
+        pushed onto the queue as a plain dict, so a consumer never has
+        to touch the shared history list.
+        """
+
+        channel: "Queue[dict]" = Queue()
+
+        with self._lock:
+
+            subscriber_id = next(self._subscriber_ids)
+
+            self._subscribers[subscriber_id] = channel
+
+        return subscriber_id, channel
+
+    def unsubscribe(self, subscriber_id: int) -> None:
+        """Stop delivering events to a subscriber."""
+
+        with self._lock:
+
+            self._subscribers.pop(subscriber_id, None)
+
+    def _publish(self, payload: dict) -> None:
+        """Fan an event out to every live subscriber."""
+
+        with self._lock:
+
+            channels = list(self._subscribers.values())
+
+        for channel in channels:
+
+            channel.put(payload)
+
+    def _to_payload(self, pipeline_event: PipelineEvent) -> dict:
+        return {
+            "timestamp": pipeline_event.timestamp,
+            "agent": pipeline_event.agent,
+            "event": pipeline_event.event,
+            "message": pipeline_event.message,
+            "duration": pipeline_event.duration,
+        }
+
     # -----------------------------------------------------
 
     def add(
@@ -68,18 +136,21 @@ class PipelineEvents:
         # -----------------------------------------
         self._events.append(pipeline_event)
 
+        payload = self._to_payload(pipeline_event)
+
         # -----------------------------------------
         # Push to realtime stream
         # -----------------------------------------
-        self._stream.put(
-    {
-        "timestamp": pipeline_event.timestamp,
-        "agent": pipeline_event.agent,
-        "event": pipeline_event.event,
-        "message": pipeline_event.message,
-        "duration": pipeline_event.duration,
-    }
-)
+        self._stream.put(payload)
+
+        # -----------------------------------------
+        # Push to every live subscriber
+        #
+        # A live SSE consumer must see this event while the agent is
+        # still running, not after the whole workflow has completed.
+        # -----------------------------------------
+        self._publish(payload)
+
     # -----------------------------------------------------
 
     def started(

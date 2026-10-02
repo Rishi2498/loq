@@ -2,7 +2,8 @@ import "./Input.css";
 
 export default function PromptBox({
     prompt,
-    setPrompt
+    setPrompt,
+    onSubmit,
 }) {
 
     return (
@@ -15,9 +16,20 @@ export default function PromptBox({
 
             value={prompt}
 
-            placeholder="Describe your project..."
+            placeholder="Describe your project... (Enter to send, Shift+Enter for newline)"
 
             onChange={(e)=>setPrompt(e.target.value)}
+
+            onKeyDown={(e) => {
+                if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    onSubmit
+                ) {
+                    e.preventDefault();
+                    onSubmit();
+                }
+            }}
 
         />
 

@@ -42,7 +42,7 @@ class ScaffoldService:
 
             report.success = False
 
-            report.errors.append(
+            report.add_error(
                 f"Unsupported framework: {framework}"
             )
 
@@ -56,7 +56,7 @@ class ScaffoldService:
 
             report.success = False
 
-            report.errors.append(
+            report.add_error(
                 f"No template found for '{framework}'"
             )
 
@@ -149,7 +149,7 @@ class ScaffoldService:
 
                 report.success = False
 
-                report.errors.append(
+                report.add_error(
                     str(e)
                 )
 
@@ -184,7 +184,7 @@ class ScaffoldService:
 
             report.success = False
 
-            report.errors.append(str(e))
+            report.add_error(str(e))
 
             return
 
@@ -199,6 +199,6 @@ class ScaffoldService:
 
                 report.success = False
 
-                report.errors.append(
+                report.add_error(
                     f"Missing required file: {file}"
                 )

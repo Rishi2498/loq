@@ -5,7 +5,10 @@ from typing import Dict, List
 from agents.base_agent import BaseAgent
 
 from agents.planner_agent import PlannerAgent
+from agents.workspace_agent import WorkspaceAgent
 from agents.coder_agent import CoderAgent
+from agents.validator_agent import ValidatorAgent
+from agents.tester_agent import TesterAgent
 from agents.executor_agent import ExecutorAgent
 from agents.reviewer_agent import ReviewerAgent
 from agents.fix_agent import FixerAgent
@@ -68,7 +71,19 @@ class AgentPipeline:
         )
 
         self.register(
+            WorkspaceAgent(self.services)
+        )
+
+        self.register(
             CoderAgent(self.services)
+        )
+
+        self.register(
+            ValidatorAgent(self.services)
+        )
+
+        self.register(
+            TesterAgent(self.services)
         )
 
         self.register(

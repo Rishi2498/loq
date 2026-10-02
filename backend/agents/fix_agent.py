@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -142,11 +143,23 @@ class FixerAgent(MemoryAwareAgent):
 
         state.status = "fixing_completed"
 
-        state.metadata["fixer_mode"] = "transition"
+        state.metadata[
+            "fixer_mode"
+        ] = "transition_unverified"
 
-        state.metadata["needs_reexecution"] = True
+        state.metadata[
+            "needs_reexecution"
+        ] = True
 
-        state.metadata["review_required"] = True
+        state.metadata[
+            "review_required"
+        ] = True
+
+        state.add_error(
+            "Fixer ran without an execution report; "
+            "the fix could not be verified.",
+            stage="fix",
+        )
 
         state.add_workflow_step(
             "Fixer",
@@ -154,9 +167,9 @@ class FixerAgent(MemoryAwareAgent):
         )
 
         self.finish_reflection(
-    state,
-    success=True,
-)
+            state,
+            success=False,
+        )
 
         self.update_statistics(state)
 
@@ -638,6 +651,29 @@ Return ONLY JSON.
             new_code,
         )
 
+        # Did this repair actually change anything?
+        #
+        # A repair that rewrites a file with identical content is not
+        # progress. The historical run performed five such repairs:
+        # each reported success, incremented `fix_attempts`, and
+        # produced a byte-identical file, so nothing could ever
+        # resolve. Comparing the content actually written against the
+        # content that was already there makes that measurable.
+        try:
+            existing = Path(workspace) / actual_path
+            before = (
+                existing.read_text(encoding="utf-8")
+                if existing.exists()
+                else ""
+            )
+        except Exception:
+            before = None
+
+        if isinstance(write_report, dict):
+            write_report["changed"] = (
+                before is None or before != new_code
+            )
+
         return (
             new_code,
             write_report,
@@ -905,6 +941,8 @@ Return ONLY JSON.
 
         fixed_source = []
 
+        changed_files = []
+
         reviewer_files = review.get(
             "affected_files",
             [],
@@ -979,6 +1017,14 @@ Return ONLY JSON.
             fixed_files.append(
                 actual_path
             )
+
+            if not (
+                isinstance(write_report, dict)
+                and write_report.get("changed") is False
+            ):
+                changed_files.append(
+                    actual_path
+                )
 
             fixed_source.append(
                 fixed_code
@@ -1146,7 +1192,70 @@ Return ONLY JSON.
         ] = True
 
         # =========================================================
-        # 18. STATUS
+        # 18. PROGRESS ACCOUNTING
+        # =========================================================
+
+        # `repair_changed` is the fact the controller uses to stop a
+        # loop that cannot converge. A repair that rewrote files but
+        # changed no content, or that is byte-identical to the
+        # previous attempt, will never fix anything: repeating it just
+        # burns the attempt budget and ends on an unreviewed state.
+        state.metadata[
+            "repair_changed"
+        ] = bool(changed_files)
+
+        state.metadata[
+            "repair_changed_files"
+        ] = list(changed_files)
+
+        fingerprint = hashlib.sha256(
+            "\n".join(
+                f"{path}:{content}"
+                for path, content in zip(
+                    fixed_files,
+                    fixed_source,
+                )
+            ).encode("utf-8")
+        ).hexdigest()
+
+        previous_fingerprint = state.metadata.get(
+            "repair_fingerprint"
+        )
+
+        state.metadata[
+            "repair_fingerprint"
+        ] = fingerprint
+
+        state.metadata[
+            "repair_repeated"
+        ] = bool(
+            fingerprint
+            and fingerprint == previous_fingerprint
+        )
+
+        # Validation and test results describe the files that existed
+        # when they ran. A repair that changed the files invalidates
+        # them, so they are marked stale instead of being reported as
+        # a passing validation of code that no longer exists.
+        if changed_files:
+
+            state.metadata[
+                "validation_stale"
+            ] = True
+
+            state.metadata[
+                "tests_stale"
+            ] = True
+
+        self.logger.info(
+            "Repair progress: "
+            f"changed={bool(changed_files)} "
+            f"changed_files={changed_files} "
+            f"repeated={state.metadata['repair_repeated']}"
+        )
+
+        # =========================================================
+        # 19. STATUS
         # =========================================================
 
         state.status = (

@@ -33,15 +33,12 @@ export default function useVoice() {
 
         if (!text) return;
 
+        // Stop any in-flight utterance so speech never overlaps.
+        stop();
+
         try {
 
             const blob = await textToSpeech(text);
-
-            if (audioRef.current) {
-
-                audioRef.current.pause();
-
-            }
 
             const url = URL.createObjectURL(blob);
 
@@ -55,6 +52,10 @@ export default function useVoice() {
 
                 URL.revokeObjectURL(url);
 
+                if (audioRef.current === audio) {
+                    audioRef.current = null;
+                }
+
             };
 
         }
@@ -67,13 +68,31 @@ export default function useVoice() {
 
     }
 
+    function stop() {
+
+        if (audioRef.current) {
+
+            try {
+                audioRef.current.pause();
+            } catch (e) {
+                console.error("Audio stop error:", e);
+            }
+
+            audioRef.current = null;
+
+        }
+
+    }
+
     return {
 
         listening,
 
         transcribe,
 
-        speak
+        speak,
+
+        stop
 
     };
 

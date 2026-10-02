@@ -1,6 +1,8 @@
-from unittest.mock import patch
+import json
+from unittest.mock import MagicMock
 
-from agents.memory_aware_agent import MemoryAwareAgent
+import pytest
+
 from agents.planner_agent import PlannerAgent
 from agents.workspace_agent import WorkspaceAgent
 from agents.coder_agent import CoderAgent
@@ -8,28 +10,64 @@ from agents.executor_agent import ExecutorAgent
 
 from services.service_container import ServiceContainer
 
-
-services = ServiceContainer()
-
-
-def fake_llm(*args, **kwargs):
-    return {
-        "message": {
-            "content": """
-===== main.py =====
-print("Hello from Mock LLM")
-"""
+MOCK_PLAN = {
+    "request_type": "create_project",
+    "summary": "Create calculator",
+    "goal": "Calculator app",
+    "overall_complexity": "medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": True,
+    "requires_browser": False,
+    "requires_repository_scan": True,
+    "requires_existing_code": False,
+    "missing_information": [],
+    "assumptions": [],
+    "risks": [],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define requirements",
+                    "description": "Define specs",
+                    "objective": "Specs",
+                    "agent": "Planner",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15m",
+                    "depends_on": [],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "v",
+                    "expected_output": "specs",
+                    "failure_recovery": "retry",
+                    "success_criteria": "done",
+                }
+            ],
         }
-    }
+    ],
+}
 
 
-@patch.object(
-    MemoryAwareAgent,
-    "invoke_llm",
-    side_effect=fake_llm,
-)
-def test_executor(mock_llm, sample_state):
+@pytest.fixture
+def services():
+    container = ServiceContainer()
+    container.llm = MagicMock()
+    container.llm.planner.return_value = json.dumps(MOCK_PLAN)
+    container.llm.generate.return_value = 'print("Hello from Mock LLM")'
+    try:
+        from unittest.mock import MagicMock as _MM
+        container.vector_memory = _MM()
+        container.vector_memory.search_text.return_value = ""
+    except Exception:
+        pass
+    return container
 
+
+def test_executor(services, sample_state):
     # ---------------------------------------------------------
     # Planner
     # ---------------------------------------------------------
@@ -126,4 +164,4 @@ def test_executor(mock_llm, sample_state):
 
     assert state.execution_report is not None
 
-    assert mock_llm.called
+    assert services.llm.generate.called

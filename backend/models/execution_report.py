@@ -3,18 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-
-@dataclass
-class ExecutionError:
-    """
-    Represents a runtime execution error.
-    """
-
-    type: str = "RuntimeError"
-    message: str = ""
-    file: str = ""
-    line: int = 0
-    traceback: str = ""
+from models.execution_error import ExecutionError
 
 
 @dataclass
@@ -39,6 +28,13 @@ class ExecutionReport:
 
     stderr: str = ""
     
+    # Test phase output. Declared with defaults so every report
+    # (including early failure returns) exposes these attributes.
+    test_exit_code: int = -1
+
+    test_stdout: str = ""
+
+    test_stderr: str = ""
     
     warnings: list[str] = field(default_factory=list)
 

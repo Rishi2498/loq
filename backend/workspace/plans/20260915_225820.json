@@ -1,0 +1,61 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a FastAPI calculator API",
+    "goal": "Develop a simple calculator API with basic arithmetic operations using FastAPI",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework_version",
+        "language_version",
+        "specific_operations"
+    ],
+    "assumptions": [
+        "Using Python 3.8+",
+        "FastAPI 0.68+",
+        "Basic arithmetic operations: add, subtract, multiply, divide"
+    ],
+    "risks": [
+        "Dependency conflicts",
+        "Incorrect API endpoint design",
+        "Security vulnerabilities in exposed endpoints"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Analyze calculator API requirements",
+                    "description": "Determine required endpoints (add, subtract, multiply, divide), request/response formats, and error handling strategies",
+                    "objective": "Establish clear requirements for the calculator API functionality",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "mathematical_operations",
+                        "api_design_patterns"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "requirements.txt_template",
+                        "api_spec_template"
+                    ],
+                    "validation": "Confirm all required endpoints and data models are defined",
+                    "expected_output": "Detailed API specification document",
+                    "failure_recovery": "Fallback to minimal implementation with add/subtract operations",
+                    "success_criteria": "Comprehensive API design document with all required operations",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

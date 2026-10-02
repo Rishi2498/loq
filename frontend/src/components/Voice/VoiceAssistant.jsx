@@ -1,59 +1,65 @@
-import { useState } from "react";
-import VoiceWave from "./VoiceWave";
+import { memo } from "react";
 import AudioVisualizer from "./AudioVisualizer";
+import {
+    JARVIS_EXECUTING,
+    JARVIS_LISTENING,
+    JARVIS_SPEAKING,
+    useVoiceContext,
+} from "../../context/VoiceContext";
 import "./Voice.css";
 
-export default function VoiceAssistant() {
+const STATE_META = {
+    IDLE: { orb: "idle", label: "Idle" },
+    LISTENING: { orb: "listening", label: "Listening" },
+    TRANSCRIBING: { orb: "thinking", label: "Transcribing" },
+    THINKING: { orb: "thinking", label: "Thinking" },
+    EXECUTING: { orb: "executing", label: "Building" },
+    SPEAKING: { orb: "speaking", label: "Speaking" },
+    ERROR: { orb: "error", label: "Error" },
+    COMPLETE: { orb: "complete", label: "Complete" },
+};
 
-    const [listening, setListening] = useState(false);
+function VoiceAssistant({ caption }) {
 
-    const toggleVoice = async () => {
+    const { status } = useVoiceContext();
 
-        if (listening) {
-            setListening(false);
-            return;
-        }
+    const meta = STATE_META[status] || STATE_META.IDLE;
 
-        setListening(true);
-
-        try {
-
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: true,
-            });
-
-            console.log("Microphone Ready");
-
-        } catch (err) {
-
-            console.error(err);
-
-        }
-
-    };
+    const live =
+        status === JARVIS_LISTENING ||
+        status === JARVIS_SPEAKING ||
+        status === JARVIS_EXECUTING;
 
     return (
 
-        <div className="voice-container">
+        <div className="jarvis-core">
 
-            <button
-
-                className={listening ? "voice-btn active" : "voice-btn"}
-
-                onClick={toggleVoice}
-
+            <div
+                className={`orb orb-${meta.orb}`}
+                role="status"
+                aria-label={`LoqAI ${meta.label}`}
             >
 
-                🎤
+                <div className="orb-ring" />
 
-            </button>
+                <div className="orb-ring orb-ring-2" />
 
-            <VoiceWave active={listening}/>
+                <div className="orb-nucleus" />
 
-            <AudioVisualizer active={listening}/>
+            </div>
+
+            <div className="orb-label">
+
+                {caption || meta.label}
+
+            </div>
+
+            <AudioVisualizer active={live} />
 
         </div>
 
     );
 
 }
+
+export default memo(VoiceAssistant);

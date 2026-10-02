@@ -150,10 +150,10 @@ class WorkspaceAgent(BaseAgent):
                 except Exception:
                     pass
 
-            if hasattr(state.project_info, "language"):
+            if hasattr(state.project_context, "language"):
                 try:
-                    if not state.project_info.language:
-                        state.project_info.language = language
+                    if not state.project_context.language:
+                        state.project_context.language = language
                 except Exception:
                     pass
 

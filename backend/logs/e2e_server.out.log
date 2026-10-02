@@ -1,0 +1,15 @@
+Database: C:\Users\rishikesh\loqai\backend\workspace\.loqai_vector_db
+Collection: repository_memory
+Vectors: 0
+============================================================
+LoqAI Service Container
+Workspace       : C:\Users\rishikesh\loqai\backend\workspace
+Embedding       : ollama:nomic-embed-text
+Embedding Dim   : 768
+Vector DB       : C:\Users\rishikesh\loqai\backend\workspace\.loqai_vector_db
+Vector Count    : 0
+============================================================
+============================================================
+LoqAI REST API Starting...
+============================================================
+INFO:     127.0.0.1:64943 - "GET /health HTTP/1.1" 200 OK

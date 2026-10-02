@@ -66,10 +66,21 @@ def test_review_routes_to_fixer():
     router = WorkflowRouter()
 
     state = make_state(
-        "review_completed"
+        "fix_required"
     )
 
     assert router.next_agent(state) == "Fixer"
+
+
+def test_review_completed_ends_workflow():
+
+    router = WorkflowRouter()
+
+    state = make_state(
+        "review_completed"
+    )
+
+    assert router.next_agent(state) is None
 
 
 def test_fix_routes_to_executor():

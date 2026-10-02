@@ -94,7 +94,7 @@ class SelfHealingController:
             # Success
             # ---------------------------------------------
 
-            if report.get("success", False):
+            if report.success:
 
                 state.status = "completed"
 

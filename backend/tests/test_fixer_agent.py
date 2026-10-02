@@ -47,7 +47,9 @@ def test_fixer_transition_mode(services):
 
     updated = fixer.execute(state)
 
-    assert updated.metadata["fixer_mode"] == "transition"
+    # "transition_unverified" records that no report was available, so
+    # the fix could not be verified (see test_phase2 truthfulness tests).
+    assert updated.metadata["fixer_mode"] == "transition_unverified"
 
 
 def test_fixer_requests_reexecution(services):

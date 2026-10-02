@@ -1,0 +1,250 @@
+{
+    "request_type": "project_creation",
+    "summary": "Create FastAPI hello-world project with automated testing and failure recovery",
+    "goal": "Implement FastAPI project with GET endpoint, requirements.txt, tests, and execution",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "30 minutes",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "Fresh workspace implies no existing codebase"
+    ],
+    "risks": [
+        "Test failure requires automatic diagnosis and repair"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Initialize workspace scan",
+                    "description": "Verify workspace state and detect existing files",
+                    "objective": "Confirm fresh workspace status",
+                    "agent": "Workspace",
+                    "action": "scan",
+                    "priority": "high",
+                    "complexity": "easy",
+                    "estimated_duration": "2 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "file_system"
+                    ],
+                    "validation": "Verify 0 files exist",
+                    "expected_output": "Workspace scan results",
+                    "failure_recovery": "Clear workspace and retry",
+                    "success_criteria": "Scan confirms empty workspace",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_2",
+                    "title": "Generate project plan",
+                    "description": "Create execution plan for FastAPI project",
+                    "objective": "Define implementation and validation workflow",
+                    "agent": "Planner",
+                    "action": "plan",
+                    "priority": "high",
+                    "complexity": "medium",
+                    "estimated_duration": "5 minutes",
+                    "depends_on": [
+                        "task_1"
+                    ],
+                    "required_context": [
+                        "workspace_state"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "project_template"
+                    ],
+                    "validation": "Ensure all required files are planned",
+                    "expected_output": "Implementation task list",
+                    "failure_recovery": "Fallback to default project structure",
+                    "success_criteria": "Complete task dependency graph",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 3,
+            "name": "Implementation",
+            "tasks": [
+                {
+                    "id": "task_3",
+                    "title": "Implement FastAPI application",
+                    "description": "Create main application files and requirements.txt",
+                    "objective": "Build core project structure",
+                    "agent": "Coder",
+                    "action": "implement",
+                    "priority": "high",
+                    "complexity": "easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [
+                        "task_2"
+                    ],
+                    "required_context": [
+                        "project_template"
+                    ],
+                    "required_files": [
+                        "main.py",
+                        "requirements.txt",
+                        ".gitignore"
+                    ],
+                    "required_tools": [
+                        "file_system"
+                    ],
+                    "validation": "Verify file creation",
+                    "expected_output": "Project files",
+                    "failure_recovery": "Reattempt file creation",
+                    "success_criteria": "All files created successfully",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 4,
+            "name": "Validation",
+            "tasks": [
+                {
+                    "id": "task_4",
+                    "title": "Validate application structure",
+                    "description": "Check for required files and correct formatting",
+                    "objective": "Ensure project meets specification",
+                    "agent": "Validator",
+                    "action": "validate",
+                    "priority": "medium",
+                    "complexity": "easy",
+                    "estimated_duration": "3 minutes",
+                    "depends_on": [
+                        "task_3"
+                    ],
+                    "required_context": [
+                        "project_template"
+                    ],
+                    "required_files": [
+                        "main.py",
+                        "requirements.txt"
+                    ],
+                    "required_tools": [
+                        "file_system"
+                    ],
+                    "validation": "Check file contents",
+                    "expected_output": "Validation report",
+                    "failure_recovery": "Trigger reimplementation",
+                    "success_criteria": "All files meet specifications",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 5,
+            "name": "Testing",
+            "tasks": [
+                {
+                    "id": "task_5",
+                    "title": "Run automated tests",
+                    "description": "Execute tests for GET endpoint functionality",
+                    "objective": "Verify application behavior",
+                    "agent": "Tester",
+                    "action": "test",
+                    "priority": "high",
+                    "complexity": "medium",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [
+                        "task_4"
+                    ],
+                    "required_context": [
+                        "test_template"
+                    ],
+                    "required_files": [
+                        "test_main.py"
+                    ],
+                    "required_tools": [
+                        "test_runner"
+                    ],
+                    "validation": "Check test results",
+                    "expected_output": "Test results",
+                    "failure_recovery": "Trigger repair process",
+                    "success_criteria": "All tests pass",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 6,
+            "name": "Execution",
+            "tasks": [
+                {
+                    "id": "task_6",
+                    "title": "Execute application",
+                    "description": "Run the FastAPI application",
+                    "objective": "Confirm operational status",
+                    "agent": "Executor",
+                    "action": "execute",
+                    "priority": "high",
+                    "complexity": "easy",
+                    "estimated_duration": "5 minutes",
+                    "depends_on": [
+                        "task_5"
+                    ],
+                    "required_context": [
+                        "application_state"
+                    ],
+                    "required_files": [
+                        "main.py"
+                    ],
+                    "required_tools": [
+                        "process_manager"
+                    ],
+                    "validation": "Check runtime status",
+                    "expected_output": "Application output",
+                    "failure_recovery": "Trigger reexecution",
+                    "success_criteria": "Application runs successfully",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 7,
+            "name": "Implementation Completion",
+            "tasks": [
+                {
+                    "id": "task_reviewer_check",
+                    "title": "Review implementation",
+                    "description": "Review the final implementation for quality and completeness.",
+                    "objective": "Approved review report.",
+                    "agent": "Reviewer",
+                    "action": "review",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_6"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Reviewer stage completed successfully.",
+                    "expected_output": "Approved review report.",
+                    "failure_recovery": "Retry Reviewer stage.",
+                    "success_criteria": "Reviewer stage completed.",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

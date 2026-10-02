@@ -1,89 +1,77 @@
-import "./Sidebar.css";
-import NewChatButton from "./NewChatButton";
+import {
+    Activity,
+    Bot,
+    Brain,
+    FolderKanban,
+    Plus,
+    Settings,
+} from "lucide-react";
 
-export default function Sidebar() {
-  const chats = [
-    "AI Resume Builder",
-    "Voice Assistant",
-    "LoqAI Architecture",
-    "Portfolio Website",
-    "Chatbot Project"
-  ];
+const UPCOMING = [
+    { icon: FolderKanban, label: "Projects" },
+    { icon: Activity, label: "Activity" },
+    { icon: Brain, label: "Memory" },
+    { icon: Settings, label: "Settings" },
+];
 
-  return (
-    <div className="sidebar">
+export default function Sidebar({ onNewTask }) {
 
-      <div className="sidebar-top">
+    return (
 
-        <h2 className="logo">
-          🤖 LoqAI
-        </h2>
+        <div className="sidebar jarvis-sidebar">
 
-        <NewChatButton />
+            <div className="sidebar-top">
 
-      </div>
+                <h2 className="logo jarvis-logo">
 
-      <div className="sidebar-section">
+                    <Bot size={22} /> Jarvis
 
-        <p className="section-title">
-          Recent Chats
-        </p>
+                </h2>
 
-        {chats.map((chat, index) => (
-          <div
-            key={index}
-            className="chat-item"
-          >
-            💬 {chat}
-          </div>
-        ))}
+                <button
+                    className="new-chat-btn"
+                    onClick={onNewTask}
+                    aria-label="Start a new task"
+                    title="Start a new task"
+                >
 
-      </div>
+                    <Plus size={16} /> New Task
 
-      <div className="sidebar-section">
+                </button>
 
-        <p className="section-title">
-          Workspace
-        </p>
+            </div>
 
-        <div className="chat-item">
-          📂 Current Project
-        </div>
+            <div className="sidebar-section">
 
-        <div className="chat-item">
-          📑 Planner
-        </div>
+                <p className="section-title">
+                    Navigate
+                </p>
 
-        <div className="chat-item">
-          💻 Code
-        </div>
+                {UPCOMING.map(item => {
+                    const Icon = item.icon;
 
-        <div className="chat-item">
-          🧪 Executor
-        </div>
+                    return (
 
-        <div className="chat-item">
-          ✅ Reviewer
-        </div>
+                        <div
+                            key={item.label}
+                            className="chat-item nav-soon"
+                            title={`${item.label} — coming soon`}
+                            aria-disabled="true"
+                        >
 
-      </div>
+                            <Icon size={16} /> {item.label}
 
-      <div className="sidebar-bottom">
+                            <span className="soon-tag">soon</span>
 
-        <div className="voice-status">
+                        </div>
 
-          🎤 Voice Ready
+                    );
+                })}
+
+            </div>
 
         </div>
 
-        <div className="settings">
+    );
 
-          ⚙ Settings
-
-        </div>
-
-      </div>
-
-    </div>
-  );
 }

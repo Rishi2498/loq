@@ -1,29 +1,81 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# ============================================================
+# Deterministic locations
+#
+# Derived from this file's own location, never from the
+# current working directory:
+#   backend/config/settings.py -> backend/ -> repository root
+# ============================================================
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+PROJECT_ROOT = BACKEND_DIR.parent
+
+ENV_FILE = BACKEND_DIR / ".env"
+
+
+def resolve_path(
+    value: str | Path,
+) -> str:
+
+    """
+    Return an absolute, normalized path.
+
+    Relative values keep working and are anchored to the
+    backend directory, so `WORKSPACE=workspace` resolves to
+    <repo>/backend/workspace regardless of the directory the
+    process was started from.
+    """
+
+    path = Path(value).expanduser()
+
+    if not path.is_absolute():
+
+        path = BACKEND_DIR / path
+
+    return str(path.resolve())
 
 
 class Settings(BaseSettings):
 
-    OLLAMA_HOST: str
-    DEFAULT_MODEL: str
-    PLANNER_MODEL: str
+    OLLAMA_HOST: str = "http://localhost:11434"
 
-    CODER_MODEL: str
+    DEFAULT_MODEL: str = "qwen3:8b"
 
-    REVIEWER_MODEL: str
+    PLANNER_MODEL: str = "qwen3:8b"
 
-    FIXER_MODEL: str 
+    CODER_MODEL: str = "qwen2.5-coder:7b"
 
-    EMBEDDING_MODEL: str
+    REVIEWER_MODEL: str = "qwen3:8b"
 
-    WORKSPACE: str
+    EXECUTOR_MODEL: str = "qwen3:8b"
 
-    CHROMA_DIR: str
+    FIXER_MODEL: str = "qwen2.5-coder:7b"
 
-    LOG_LEVEL: str
+    EMBEDDING_MODEL: str = "nomic-embed-text"
 
-    FASTAPI_PORT: int
+    WORKSPACE: str = Field(
+        default="workspace",
+        validate_default=True,
+    )
 
-    FRONTEND_PORT: int
+    CHROMA_DIR: str = Field(
+        default="memory/chroma_db",
+        validate_default=True,
+    )
+
+    LOG_LEVEL: str = "INFO"
+
+    FASTAPI_PORT: int = 8000
+
+    FRONTEND_PORT: int = 5173
 
     STREAMING: bool = True
 
@@ -31,16 +83,59 @@ class Settings(BaseSettings):
 
     REQUEST_TIMEOUT: int = 120
 
+    # ---------------------------------------------------------
+    # SSE keep-alive interval
+    #
+    # Local Ollama agents (Planner, Coder, Executor, Reviewer)
+    # routinely run for tens of seconds without emitting an event.
+    # Without a keep-alive in that window the socket looks idle to
+    # intermediaries and to any client idle timer, which is what
+    # produced "SSE read timed out" and a retry that started a
+    # duplicate workflow.
+    #
+    # Emitted as an SSE comment (`: keep-alive`), never as a data
+    # frame, so it can never be mistaken for agent progress.
+    # ---------------------------------------------------------
+
+    SSE_HEARTBEAT_INTERVAL: float = 12.0
+
     PLANNER_TEMPERATURE: float = 0.1
 
     CODER_TEMPERATURE: float = 0.3
 
     REVIEWER_TEMPERATURE: float = 0.0
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        extra="ignore"
+    EXECUTOR_TEMPERATURE: float = 0.2
+
+    TEST_MODE: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_TEST_MODE",
     )
 
-    
+    # ---------------------------------------------------------
+    # Paths must not depend on the current working directory.
+    # ---------------------------------------------------------
+
+    @field_validator(
+        "WORKSPACE",
+        "CHROMA_DIR",
+        mode="after",
+    )
+    @classmethod
+    def _make_absolute(
+        cls,
+        value: str,
+    ) -> str:
+
+        return resolve_path(value)
+
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE,
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+
 settings = Settings()

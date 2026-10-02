@@ -1,0 +1,54 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a FastAPI calculator API",
+    "goal": "Develop a simple calculator API using FastAPI framework",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "Framework is FastAPI",
+        "Language is Python"
+    ],
+    "risks": [
+        "Missing dependencies",
+        "Incorrect API endpoints"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define project structure",
+                    "description": "Establish project architecture and required components",
+                    "objective": "Create a plan for FastAPI calculator API",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "framework",
+                        "language"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "workspace_scan"
+                    ],
+                    "validation": "Confirm project structure matches requirements",
+                    "expected_output": "Project architecture plan",
+                    "failure_recovery": "Adjust framework/language assumptions",
+                    "success_criteria": "Project structure defined",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

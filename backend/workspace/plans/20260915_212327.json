@@ -1,0 +1,56 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a calculator application with unspecified framework and language",
+    "goal": "Develop a functional calculator application",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework",
+        "language",
+        "calculator_type"
+    ],
+    "assumptions": [
+        "Basic CLI calculator implementation assumed"
+    ],
+    "risks": [
+        "Inappropriate framework selection",
+        "Incomplete feature set"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Initialize project planning",
+                    "description": "Establish project parameters and requirements",
+                    "objective": "Define calculator functionality and technical requirements",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "user_requirements"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "requirements_analysis"
+                    ],
+                    "validation": "Confirm calculator specifications",
+                    "expected_output": "Project plan with defined requirements",
+                    "failure_recovery": "Re-evaluate requirements with user",
+                    "success_criteria": "Clear understanding of calculator requirements",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

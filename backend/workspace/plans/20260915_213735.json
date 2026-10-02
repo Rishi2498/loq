@@ -1,0 +1,58 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a FastAPI calculator API",
+    "goal": "Develop a simple calculator API using FastAPI framework",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "Framework is FastAPI",
+        "Language is Python",
+        "Project structure follows standard FastAPI conventions"
+    ],
+    "risks": [
+        "Incomplete API endpoints",
+        "Missing error handling",
+        "Incorrect dependency versions"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Plan FastAPI calculator API",
+                    "description": "Define API endpoints for calculator operations",
+                    "objective": "Establish project structure and endpoint specifications",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "framework",
+                        "language",
+                        "project_type"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "repository_structure",
+                        "framework_guidelines"
+                    ],
+                    "validation": "Verify endpoint specifications match user requirements",
+                    "expected_output": "Project structure plan with endpoint definitions",
+                    "failure_recovery": "Reassess framework selection and requirements",
+                    "success_criteria": "Confirmed project structure and endpoint definitions",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

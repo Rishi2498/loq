@@ -1,7 +1,13 @@
-
 import { Mic, Loader2 } from "lucide-react";
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { speechToText } from "../../services/voice";
+import {
+    JARVIS_IDLE,
+    JARVIS_LISTENING,
+    JARVIS_THINKING,
+    JARVIS_TRANSCRIBING,
+    useVoiceContext,
+} from "../../context/VoiceContext";
 
 export default function VoiceButton({
 
@@ -16,6 +22,24 @@ export default function VoiceButton({
     const recorderRef = useRef(null);
     const streamRef = useRef(null);
     const chunksRef = useRef([]);
+
+    const { setStatus } = useVoiceContext();
+
+    function stopTracks() {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(
+                track => track.stop()
+            );
+            streamRef.current = null;
+        }
+    }
+
+    // Never leak microphone tracks, even on unmount.
+    useEffect(() => {
+        return () => {
+            stopTracks();
+        };
+    }, []);
 
     async function startRecording() {
 
@@ -41,6 +65,7 @@ export default function VoiceButton({
             recorder.onstop = async () => {
 
                 setProcessing(true);
+                setStatus(JARVIS_TRANSCRIBING);
 
                 try {
 
@@ -58,6 +83,7 @@ export default function VoiceButton({
 
                     if (!text) {
                         console.warn("No speech detected.");
+                        setStatus(JARVIS_IDLE);
                         return;
                     }
 
@@ -66,22 +92,21 @@ export default function VoiceButton({
                     }
 
                     if (onSend) {
+                        setStatus(JARVIS_THINKING);
                         await onSend(text);
+                    } else {
+                        setStatus(JARVIS_IDLE);
                     }
 
                 } catch (error) {
 
                     console.error("Speech-to-Text Error:", error);
+                    setStatus(JARVIS_IDLE);
 
                 } finally {
 
                     setProcessing(false);
-
-                    if (streamRef.current) {
-
-                        streamRef.current.getTracks().forEach(track => track.stop());
-
-                    }
+                    stopTracks();
 
                 }
 
@@ -90,6 +115,7 @@ export default function VoiceButton({
             recorder.start();
 
             setRecording(true);
+            setStatus(JARVIS_LISTENING);
 
         } catch (error) {
 
@@ -112,11 +138,19 @@ export default function VoiceButton({
 
     }
 
+    const micLabel = processing
+        ? "Understanding your voice"
+        : recording
+            ? "Stop recording"
+            : "Start voice input — click and speak";
+
     return (
 
         <button
             className={`tool-button ${recording ? "recording" : ""}`}
             disabled={processing}
+            aria-label={micLabel}
+            title={micLabel}
             onClick={() => {
 
                 if (processing) return;
@@ -144,4 +178,3 @@ export default function VoiceButton({
     );
 
 }
-

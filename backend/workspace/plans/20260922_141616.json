@@ -1,0 +1,233 @@
+{
+    "request_type": "UI Development",
+    "summary": "Build a professional React-based UI for Jarvis",
+    "goal": "Create a modern, responsive, and scalable user interface for Jarvis using React framework",
+    "workspace_action": "modify_project",
+    "overall_complexity": "High",
+    "estimated_duration": "2-4 weeks",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "Specific UI components/features required",
+        "Design system guidelines"
+    ],
+    "assumptions": [
+        "React will be used as the primary framework",
+        "No existing codebase to integrate with"
+    ],
+    "risks": [
+        "Unclear requirements leading to rework",
+        "Insufficient design guidelines affecting UI consistency"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_workspace_scan",
+                    "title": "Scan existing workspace",
+                    "description": "Analyze the existing workspace, project structure, framework, language, dependencies, entry points, routes, services, database and reusable modules.",
+                    "objective": "Determine the existing repository architecture before implementation begins.",
+                    "agent": "Workspace",
+                    "action": "scan_repository",
+                    "priority": "High",
+                    "complexity": "Easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm repository structure, framework, language, dependencies and reusable components.",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Retry repository scan.",
+                    "success_criteria": "Repository structure and existing components are identified.",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Validate implementation against requirements",
+                    "description": "Verify the implementation satisfies the user requirements.",
+                    "objective": "Validation report confirming requirements coverage.",
+                    "agent": "Validator",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "3 days",
+                    "depends_on": [
+                        "task_coder_build",
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [
+                        "Stakeholder input",
+                        "Project scope"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "Jira",
+                        "Figma"
+                    ],
+                    "validation": "Confirm requirements alignment with business goals",
+                    "expected_output": "Documented requirements specification",
+                    "failure_recovery": "Re-schedule stakeholder sessions for clarification",
+                    "success_criteria": "Finalized requirements approved by all parties",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 3,
+            "name": "Implementation Completion",
+            "tasks": [
+                {
+                    "id": "task_coder_build",
+                    "title": "Implement application code",
+                    "description": "Implement the application source code for the requested project.",
+                    "objective": "Produce working source files for the requested application.",
+                    "agent": "Coder",
+                    "action": "implement",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [],
+                    "required_files": [
+                        "package.json",
+                        "index.html",
+                        "vite.config.js",
+                        "src/main.jsx",
+                        "src/App.jsx",
+                        "src/styles/index.css"
+                    ],
+                    "required_tools": [],
+                    "validation": "Confirm Coder stage completed successfully.",
+                    "expected_output": "Produce working source files for the requested application.",
+                    "failure_recovery": "Retry Coder stage.",
+                    "success_criteria": "Coder stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_tester_run",
+                    "title": "Run automated tests",
+                    "description": "Execute tests to verify the implementation works correctly.",
+                    "objective": "Test report with passing results.",
+                    "agent": "Tester",
+                    "action": "test",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_1"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Tester stage completed successfully.",
+                    "expected_output": "Test report with passing results.",
+                    "failure_recovery": "Retry Tester stage.",
+                    "success_criteria": "Tester stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_executor_run",
+                    "title": "Run the application",
+                    "description": "Execute the application to verify it starts and responds correctly.",
+                    "objective": "Successful local execution.",
+                    "agent": "Executor",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_tester_run"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Executor stage completed successfully.",
+                    "expected_output": "Successful local execution.",
+                    "failure_recovery": "Retry Executor stage.",
+                    "success_criteria": "Executor stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_reviewer_check",
+                    "title": "Review implementation",
+                    "description": "Review the final implementation for quality and completeness.",
+                    "objective": "Approved review report.",
+                    "agent": "Reviewer",
+                    "action": "review",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_executor_run"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Reviewer stage completed successfully.",
+                    "expected_output": "Approved review report.",
+                    "failure_recovery": "Retry Reviewer stage.",
+                    "success_criteria": "Reviewer stage completed.",
+                    "status": "pending"
+                }
+            ]
+        }
+    ],
+    "project_manifest": {
+        "project_type": "web_app",
+        "framework": "react",
+        "language": "javascript",
+        "build_tool": "vite",
+        "package_manager": "npm",
+        "entrypoint": "src/main.jsx",
+        "directories": [
+            "src",
+            "src/components",
+            "src/styles"
+        ],
+        "files": [
+            "package.json",
+            "index.html",
+            "vite.config.js",
+            "src/main.jsx",
+            "src/App.jsx",
+            "src/styles/index.css"
+        ],
+        "install_command": [
+            "npm",
+            "install"
+        ],
+        "build_command": [
+            "npm",
+            "run",
+            "build"
+        ],
+        "test_command": [
+            "npm",
+            "test"
+        ],
+        "run_command": [
+            "npm",
+            "run",
+            "dev"
+        ],
+        "description": "",
+        "metadata": {
+            "project_name": "professional for Jarvis"
+        }
+    }
+}

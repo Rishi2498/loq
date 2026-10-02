@@ -1,0 +1,90 @@
+{
+    "request_type": "create_calculator",
+    "summary": "Create a calculator application with unspecified framework and language",
+    "goal": "Develop a functional calculator application capable of performing basic mathematical operations",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "Framework specification",
+        "Programming language selection",
+        "Calculator type (basic/advanced)",
+        "Deployment target (web/mobile/cli)"
+    ],
+    "assumptions": [
+        "Default to command-line interface implementation",
+        "Basic arithmetic operations required",
+        "No specific framework preferences"
+    ],
+    "risks": [
+        "Unclear requirements leading to feature misalignment",
+        "Technology stack incompatibility",
+        "Insufficient testing without clear specifications"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_workspace_scan",
+                    "title": "Scan existing workspace",
+                    "description": "Analyze the existing workspace, project structure, framework, language, dependencies, entry points, routes, services, database and reusable modules.",
+                    "objective": "Determine the existing repository architecture before implementation begins.",
+                    "agent": "Workspace",
+                    "action": "scan_repository",
+                    "priority": "High",
+                    "complexity": "Easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm repository structure, framework, language, dependencies and reusable components.",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Retry repository scan.",
+                    "success_criteria": "Repository structure and existing components are identified.",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Analyze calculator requirements",
+                    "description": "Determine core functionality and user interface requirements for the calculator",
+                    "objective": "Establish clear specifications for the calculator application",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [
+                        "user_requirements"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "requirements_analysis_tool"
+                    ],
+                    "validation": "Confirm all required features are documented",
+                    "expected_output": "Detailed requirements specification document",
+                    "failure_recovery": "Fallback to basic calculator functionality",
+                    "success_criteria": "Complete requirements specification with prioritized features",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

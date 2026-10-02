@@ -1,3 +1,4 @@
+import { Bot, User } from "lucide-react";
 import "./Message.css";
 
 export default function ChatMessage({ message }) {
@@ -21,15 +22,18 @@ export default function ChatMessage({ message }) {
             }
         >
 
-            <div className="avatar">
+            <div
+                className="avatar"
+                aria-hidden="true"
+            >
 
-                {isUser ? "🧑" : "🤖"}
+                {isUser
+                    ? <User size={18} />
+                    : <Bot size={18} />}
 
             </div>
 
             <div className="message-bubble">
-
-                
 
 <pre className="whitespace-pre-wrap break-words">{renderContent(message.content)}</pre>
 

@@ -145,6 +145,9 @@ class ChromaVectorStore:
         Adds a single embedding to ChromaDB.
         """
 
+        if not vector.vector:
+            return
+
         self.collection.add(
 
             ids=[vector.id],
@@ -182,6 +185,12 @@ class ChromaVectorStore:
         """
         Adds multiple vectors in one request.
         """
+
+        vectors = [
+            v
+            for v in (vectors or [])
+            if v.vector
+        ]
 
         if not vectors:
 

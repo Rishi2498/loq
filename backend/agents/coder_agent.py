@@ -12,11 +12,26 @@ from services.syntax_validator import SyntaxValidator
 from services.formatter_service import FormatterService
 from services.import_resolver import ImportResolver
 from services.smart_file_writer import SmartFileWriter
+from utils.output_cleaner import clean_generated_content
 from services.dependency_resolver import DependencyResolver
+from services.framework_classifier import FrameworkClassifier
+from services.scaffold_templates import get_scaffolding_files
 
 
 MAX_PARSE_RETRIES = 3
 MAX_VALIDATION_RETRIES = 2
+
+
+def _safe_print(*args, sep=" ", end="\n"):
+    """Console-safe print: never crash on cp1252/ASCII consoles."""
+    text = sep.join(str(a) for a in args)
+    try:
+        print(text, end=end, flush=True)
+    except Exception:
+        try:
+            print(text.encode("ascii", "replace").decode(), end=end, flush=True)
+        except Exception:
+            pass
 
 
 # class CoderAgent(BaseAgent):
@@ -590,7 +605,74 @@ Return corrected code only.
                 "generated.py"
             ]
 
+        # ==============================================================
+        # 8a. GENERATE FRAMEWORK SCAFFOLDING (static, no LLM)
+        # ==============================================================
+        manifest = getattr(state, "project_manifest", None)
+        framework = manifest.framework if manifest else "python"
+
+        # In edit mode the project already exists, so static
+        # scaffolding must never be re-written: overwriting
+        # package.json or an entry point would discard the
+        # dependencies and configuration an earlier task added.
+        edit_mode = bool(
+            (state.metadata or {}).get("edit_mode")
+        )
+
+        # Static scaffolding files that don't need LLM generation
+        scaffolding_files = self._get_scaffolding_files(
+            framework, workspace, state.user_request
+        )
+
+        if edit_mode:
+
+            preserved = []
+
+            for file_path in list(scaffolding_files):
+                try:
+                    exists = (
+                        Path(workspace) / file_path
+                    ).is_file()
+                except Exception:
+                    exists = False
+
+                if exists:
+                    preserved.append(file_path)
+                    scaffolding_files.pop(file_path, None)
+
+            if preserved:
+
+                _safe_print(
+                    "Edit mode: preserving existing files: "
+                    + ", ".join(preserved)
+                )
+
+        for file_path, content in scaffolding_files.items():
+            if file_path not in required_files:
+                required_files.append(file_path)
+            # Write scaffolding files directly
+            write_report = self.writer.write(
+                workspace,
+                file_path,
+                content,
+            )
+            write_reports.append(write_report)
+            generated_files[file_path] = content
+            validation_report[file_path] = {
+                "syntax": True,
+                "dependencies": [],
+            }
+            _safe_print(f"Scaffolding: {file_path}")
+
+        # ==============================================================
+        # 8b. GENERATE LLM FILES
+        # ==============================================================
+
         for file_path in required_files:
+
+            # Skip files already generated as scaffolding
+            if file_path in generated_files:
+                continue
 
             self.logger.info("=" * 60)
             self.logger.info(
@@ -617,6 +699,20 @@ Return corrected code only.
             code = str(code).strip()
 
             # ----------------------------------------------------------
+            # Strip presentation formatting (fences, sibling sections)
+            # ----------------------------------------------------------
+
+            code = clean_generated_content(
+                code,
+                file_path,
+                [
+                    other
+                    for other in required_files
+                    if other != file_path
+                ],
+            )
+
+            # ----------------------------------------------------------
             # Resolve imports
             # ----------------------------------------------------------
 
@@ -635,8 +731,13 @@ Return corrected code only.
             )
 
             # ----------------------------------------------------------
-            # Syntax validation
+            # Syntax validation (language-aware per file extension)
             # ----------------------------------------------------------
+
+            file_language = FrameworkClassifier.get_file_language(file_path)
+            # Fall back to project-level language if file extension is unknown
+            if file_language == "unknown":
+                file_language = project_context.language
 
             syntax_ok = False
             syntax_errors = ""
@@ -649,7 +750,7 @@ Return corrected code only.
                 syntax_ok, syntax_errors = (
                     self.syntax_validator.validate(
                         code,
-                        language=project_context.language,
+                        language=file_language,
                     )
                 )
 
@@ -670,7 +771,7 @@ Return corrected code only.
                     code = self._repair_code(
                         code,
                         syntax_errors,
-                        project_context.language,
+                        file_language,
                     )
 
                     code = code.strip()
@@ -849,13 +950,103 @@ Return corrected code only.
         }
 
         return state
-    
+
+    def _get_scaffolding_files(
+        self,
+        framework: str,
+        workspace: str,
+        user_request: str,
+    ) -> dict[str, str]:
+        """Return static scaffolding files for the framework."""
+        return get_scaffolding_files(framework, user_request)
+
+    @staticmethod
+    def _existing_scaffold_files(
+        workspace: str,
+    ) -> str:
+        """List files already scaffolded, so the LLM does not redo them."""
+        if not workspace:
+            return "(none)"
+        try:
+            base = Path(workspace)
+            if not base.is_dir():
+                return "(none)"
+            names = sorted(
+                str(p.relative_to(base)).replace("\\", "/")
+                for p in base.rglob("*")
+                if p.is_file()
+                and "node_modules" not in p.parts
+                and ".loq" not in p.parts
+                and "dist" not in p.parts
+            )
+            return "\n".join(names) if names else "(none)"
+        except Exception:
+            return "(none)"
 
     def generate_file(
     self,
     file_path,
     state,
 ):
+
+        manifest = getattr(state, "project_manifest", None)
+        framework = getattr(manifest, "framework", "") or ""
+        language = getattr(manifest, "language", "") or ""
+        entrypoint = getattr(manifest, "entrypoint", "") or ""
+        build_command = " ".join(getattr(manifest, "build_command", []) or [])
+
+        workspace = state.metadata.get("workspace") or state.workspace or ""
+        existing = self._existing_scaffold_files(workspace)
+
+        edit_mode = bool(
+            (state.metadata or {}).get("edit_mode")
+        )
+
+        # In edit mode the current content is shown to the model so it
+        # makes a targeted change to the real file instead of
+        # rewriting it from an empty template.
+        current_content = ""
+
+        if edit_mode:
+
+            try:
+                from services.path_safety import (
+                    resolve_within,
+                )
+
+                target = resolve_within(workspace, file_path)
+
+                if target.is_file():
+                    current_content = (
+                        target.read_text(encoding="utf-8")
+                    )
+
+            except Exception:
+                current_content = ""
+
+        edit_block = ""
+
+        if edit_mode:
+
+            edit_block = f"""
+
+EXISTING CONTENT OF {file_path}
+
+{current_content or "(this file does not exist yet)"}
+
+========================
+
+This is an EDIT to an existing project. Return the complete
+updated content of {file_path}.
+
+- Modify only what the request needs.
+- Keep existing behaviour, structure, imports and naming that
+  still apply.
+- Do NOT drop unrelated features or configuration that are
+  already present in the file above.
+
+========================
+"""
 
         prompt = f"""
     You are generating ONE file only.
@@ -867,6 +1058,25 @@ Return corrected code only.
     Current File
 
     {file_path}
+{edit_block}
+    Framework
+
+    framework: {framework}
+    language: {language}
+    entrypoint: {entrypoint}
+    build command: {build_command}
+
+    Files already present in the project (do not regenerate them):
+
+    {existing}
+
+    Required files for this project:
+
+    {list(getattr(manifest, "files", []) or [])}
+
+    Plan task for this file:
+
+    {getattr(state, "current_task_id", "")}
 
     Repository Context
 
@@ -875,6 +1085,15 @@ Return corrected code only.
     Rules
 
     Generate ONLY this file.
+
+    This file is the APPLICATION IMPLEMENTATION. It must implement the
+    project request above: the branding, layout, components, styling
+    hooks and interactive state that the request asks for. Do NOT emit a
+    generic placeholder, template or "coming soon" page.
+
+    Match the project's language and framework exactly. For a React or
+    Vite project write valid JSX that imports React and the project's
+    own stylesheet.
 
     Do NOT generate any other files.
 

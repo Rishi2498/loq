@@ -1,0 +1,56 @@
+{
+    "request_type": "create_calculator",
+    "summary": "Create a calculator application with unspecified framework and language",
+    "goal": "Develop a functional calculator application capable of performing basic arithmetic operations",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework",
+        "language",
+        "calculator_type"
+    ],
+    "assumptions": [
+        "Calculator will support basic arithmetic operations (addition, subtraction, multiplication, division)",
+        "User interface requirements are unspecified and will be determined during planning"
+    ],
+    "risks": [
+        "Unspecified framework may lead to suboptimal technology stack selection",
+        "Missing language specification could result in incompatible implementation choices"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define calculator architecture",
+                    "description": "Establish technical requirements and framework selection for calculator implementation",
+                    "objective": "Create a detailed architecture plan for the calculator application",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "framework",
+                        "language"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm framework and language selection aligns with calculator requirements",
+                    "expected_output": "Architecture plan with technology stack selection",
+                    "failure_recovery": "Fallback to default framework/language combination if information is unavailable",
+                    "success_criteria": "Framework and language selection validated against calculator requirements",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

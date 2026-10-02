@@ -572,6 +572,7 @@ class MemoryAwareAgent(BaseAgent):
         state: AgentState,
         success: bool = True,
         error: str | None = None,
+        notes: str | None = None,
     ) -> None:
         """
         Finishes execution metrics.
@@ -604,6 +605,9 @@ class MemoryAwareAgent(BaseAgent):
         info["success"] = success
 
         info["error"] = error
+
+        if notes is not None:
+            info["notes"] = notes
 
         info["finished_at"] = datetime.now()
 

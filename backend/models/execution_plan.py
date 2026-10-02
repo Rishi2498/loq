@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict
 
 from models.task import Task
+from models.project_manifest import ProjectManifest
 
 
 class Phase(BaseModel):
@@ -42,6 +43,8 @@ class ExecutionPlan(BaseModel):
     risks: List[str]
 
     phases: List[Phase]
+
+    project_manifest: Optional[ProjectManifest] = None
 
     model_config = ConfigDict(
         extra="ignore"

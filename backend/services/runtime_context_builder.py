@@ -20,7 +20,7 @@ class RuntimeContextBuilder:
 
         project = state.project_context
 
-        execution = state.execution_report or {}
+        execution = state.execution_report
 
         review = state.review_report or {}
 
@@ -51,33 +51,62 @@ class RuntimeContextBuilder:
 
         context.append("## Execution")
 
-        context.append(
-            f"Success : {execution.get('success')}"
-        )
+        if isinstance(execution, dict):
+            context.append(
+                f"Success : {execution.get('success')}"
+            )
 
-        context.append(
-            f"Command : {execution.get('command')}"
-        )
+            context.append(
+                f"Command : {execution.get('command')}"
+            )
 
-        context.append(
-            f"Exit Code : {execution.get('exit_code')}"
-        )
+            context.append(
+                f"Exit Code : {execution.get('exit_code')}"
+            )
 
-        context.append("")
+            context.append("")
 
-        context.append("### stderr")
+            context.append("### stderr")
 
-        context.append(
-            execution.get("stderr", "")
-        )
+            context.append(
+                execution.get("stderr", "")
+            )
 
-        context.append("")
+            context.append("")
 
-        context.append("### stdout")
+            context.append("### stdout")
 
-        context.append(
-            execution.get("stdout", "")
-        )
+            context.append(
+                execution.get("stdout", "")
+            )
+        else:
+            context.append(
+                f"Success : {execution.success}"
+            )
+
+            context.append(
+                f"Command : {execution.command}"
+            )
+
+            context.append(
+                f"Exit Code : {execution.exit_code}"
+            )
+
+            context.append("")
+
+            context.append("### stderr")
+
+            context.append(
+                execution.stderr
+            )
+
+            context.append("")
+
+            context.append("### stdout")
+
+            context.append(
+                execution.stdout
+            )
 
         context.append("")
 

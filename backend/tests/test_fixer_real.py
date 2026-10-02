@@ -1,9 +1,11 @@
+from pathlib import Path
 from unittest.mock import patch
 
 from agents.fix_agent import FixerAgent
 from agents.memory_aware_agent import MemoryAwareAgent
 from services.service_container import ServiceContainer
 from models.agent_state import AgentState
+from models.execution_report import ExecutionReport
 
 
 services = ServiceContainer()
@@ -26,15 +28,26 @@ def fake_llm(*args, **kwargs):
     }
 
 
-def make_state():
+def make_state(workspace: Path):
+    from models.project_context import ProjectContext
+
+    # Test setup creates the file the Fixer is supposed to repair.
+    (workspace / "main.py").write_text("print('broken')", encoding="utf-8")
+
     state = AgentState()
+    state.project_context = ProjectContext(
+        framework="unknown",
+        language="python",
+        root=str(workspace),
+        files=["main.py"],
+    )
 
     state.user_request = "Fix the application."
 
     state.status = "review_completed"
 
     state.metadata = {
-        "workspace": "workspace/test"
+        "workspace": str(workspace)
     }
 
     state.generated_files = [
@@ -51,13 +64,12 @@ def make_state():
     }
 
     # Fake execution report.
-    #
-    # Adjust the fields if your ExecutionReport model
-    # requires additional values.
-    state.execution_report = {
-        "stdout": "",
-        "stderr": "Runtime error",
-    }
+    exec_report = ExecutionReport(
+        success=False,
+        stderr="Runtime error",
+    )
+    exec_report.add_error("Runtime error")
+    state.execution_report = exec_report
 
     return state
 
@@ -67,8 +79,10 @@ def make_state():
     "invoke_llm",
     side_effect=fake_llm,
 )
-def test_fixer_generates_fix(mock_llm):
-    state = make_state()
+def test_fixer_generates_fix(mock_llm, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    state = make_state(workspace)
 
     fixer = FixerAgent(services)
 

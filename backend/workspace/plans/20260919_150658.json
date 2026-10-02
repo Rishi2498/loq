@@ -1,0 +1,207 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a calculator application with basic arithmetic functionality",
+    "goal": "Develop a functional calculator application capable of performing addition, subtraction, multiplication, and division operations",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework_selection",
+        "language_selection",
+        "feature_specification"
+    ],
+    "assumptions": [
+        "Basic command-line interface calculator",
+        "Python implementation",
+        "Core arithmetic operations"
+    ],
+    "risks": [
+        "Incomplete requirements",
+        "Framework compatibility issues",
+        "Security vulnerabilities in calculation logic"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_workspace_scan",
+                    "title": "Scan existing workspace",
+                    "description": "Analyze the existing workspace, project structure, framework, language, dependencies, entry points, routes, services, database and reusable modules.",
+                    "objective": "Determine the existing repository architecture before implementation begins.",
+                    "agent": "Workspace",
+                    "action": "scan_repository",
+                    "priority": "High",
+                    "complexity": "Easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm repository structure, framework, language, dependencies and reusable components.",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Retry repository scan.",
+                    "success_criteria": "Repository structure and existing components are identified.",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define calculator requirements",
+                    "description": "Establish functional specifications for calculator operations",
+                    "objective": "Document required arithmetic operations and user interface elements",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [
+                        "user_intent"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "requirements_analysis"
+                    ],
+                    "validation": "Validate requirement completeness",
+                    "expected_output": "Functional specification document",
+                    "failure_recovery": "Fallback to minimal feature set",
+                    "success_criteria": "All core operations defined",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 3,
+            "name": "Implementation Completion",
+            "tasks": [
+                {
+                    "id": "task_coder_build",
+                    "title": "Implement application code",
+                    "description": "Implement the application source code for the requested project.",
+                    "objective": "Produce working source files for the requested application.",
+                    "agent": "Coder",
+                    "action": "implement",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_1"
+                    ],
+                    "required_context": [],
+                    "required_files": [
+                        "main.py"
+                    ],
+                    "required_tools": [],
+                    "validation": "Confirm Coder stage completed successfully.",
+                    "expected_output": "Produce working source files for the requested application.",
+                    "failure_recovery": "Retry Coder stage.",
+                    "success_criteria": "Coder stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_validator_check",
+                    "title": "Validate implementation against requirements",
+                    "description": "Verify the implementation satisfies the user requirements.",
+                    "objective": "Validation report confirming requirements coverage.",
+                    "agent": "Validator",
+                    "action": "validate",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_coder_build"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Validator stage completed successfully.",
+                    "expected_output": "Validation report confirming requirements coverage.",
+                    "failure_recovery": "Retry Validator stage.",
+                    "success_criteria": "Validator stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_tester_run",
+                    "title": "Run automated tests",
+                    "description": "Execute tests to verify the implementation works correctly.",
+                    "objective": "Test report with passing results.",
+                    "agent": "Tester",
+                    "action": "test",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_validator_check"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Tester stage completed successfully.",
+                    "expected_output": "Test report with passing results.",
+                    "failure_recovery": "Retry Tester stage.",
+                    "success_criteria": "Tester stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_executor_run",
+                    "title": "Run the application",
+                    "description": "Execute the application to verify it starts and responds correctly.",
+                    "objective": "Successful local execution.",
+                    "agent": "Executor",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_tester_run"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Executor stage completed successfully.",
+                    "expected_output": "Successful local execution.",
+                    "failure_recovery": "Retry Executor stage.",
+                    "success_criteria": "Executor stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_reviewer_check",
+                    "title": "Review implementation",
+                    "description": "Review the final implementation for quality and completeness.",
+                    "objective": "Approved review report.",
+                    "agent": "Reviewer",
+                    "action": "review",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_executor_run"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Reviewer stage completed successfully.",
+                    "expected_output": "Approved review report.",
+                    "failure_recovery": "Retry Reviewer stage.",
+                    "success_criteria": "Reviewer stage completed.",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

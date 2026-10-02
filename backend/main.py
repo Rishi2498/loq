@@ -1,11 +1,11 @@
-from fastapi import FastAPI
+"""LoqAI backend entry point.
 
-app = FastAPI(title="LOQ AI")
+The canonical application is ``api.server:app``. This module is a
+thin re-export so that every documented import path
+(``main:app``, ``api.app:app``, ``api.server:app``) resolves to the
+exact same application instead of a divergent stub.
+"""
 
+from api.server import app
 
-@app.get("/")
-def root():
-    return {
-        "status": "running",
-        "message": "LOQ AI Backend"
-    }
+__all__ = ["app"]

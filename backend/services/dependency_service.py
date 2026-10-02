@@ -113,7 +113,7 @@ class DependencyService:
 
         if manager == "unknown":
 
-            report.errors.append(
+            report.add_error(
                 "Unable to determine package manager."
             )
 
@@ -148,25 +148,25 @@ class DependencyService:
 
             if not report.success:
 
-                report.errors.append(
+                report.add_error(
                     result.stderr.strip()
                 )
 
         except subprocess.TimeoutExpired:
 
-            report.errors.append(
+            report.add_error(
                 "Dependency installation timed out."
             )
 
         except FileNotFoundError:
 
-            report.errors.append(
+            report.add_error(
                 f"{manager} is not installed."
             )
 
         except Exception as e:
 
-            report.errors.append(str(e))
+            report.add_error(str(e))
 
         report.duration = round(
             time.perf_counter() - start,

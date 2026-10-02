@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import copy 
 
 from agents.memory_aware_agent import MemoryAwareAgent
 from models.agent_state import AgentState
@@ -56,10 +55,29 @@ class ReviewerAgent(MemoryAwareAgent):
         execution = state.execution_report
 
         if execution is None:
-
-            raise RuntimeError(
-                "Execution report not found."
+            # Contract: Executor always attaches an ExecutionReport to
+            # AgentState. If one is genuinely missing, produce a
+            # structured failed execution context instead of raising.
+            # This keeps the self-healing loop alive (Reviewer -> Fixer)
+            # and guarantees the user sees a structured review result.
+            self.logger.warning(
+                "Execution report missing from state; "
+                "building structured failed-execution context."
             )
+
+            from models.execution_report import ExecutionReport
+
+            execution = ExecutionReport()
+
+            execution.success = False
+            execution.exit_code = -1
+            execution.stderr = (
+                state.last_error
+                or "\n".join(state.errors)
+                or "Execution failed."
+            )
+
+            state.execution_report = execution
 
         # -----------------------------------------------------
         # Runtime Context
@@ -85,6 +103,54 @@ class ReviewerAgent(MemoryAwareAgent):
             state,
             "Runtime Failure Analysis",
         )
+
+        # Ground the analysis in the project that actually exists.
+        #
+        # Without this the reviewer has no idea what stack it is
+        # looking at. It then infers one from incidental wording in
+        # the runner output - the historical run invented a missing
+        # `package.json` "test" script for a FastAPI project purely
+        # because the tester message mentioned package.json.
+        project_facts = []
+
+        manifest = getattr(state, "project_manifest", None)
+        project_info = getattr(state, "project_info", None)
+
+        language = (
+            getattr(manifest, "language", None)
+            or getattr(project_info, "language", None)
+        )
+        framework = (
+            getattr(manifest, "framework", None)
+            or getattr(project_info, "framework", None)
+        )
+
+        if language:
+            project_facts.append(f"Language: {language}")
+
+        if framework:
+            project_facts.append(f"Framework: {framework}")
+
+        for label, value in (
+            ("Install", getattr(manifest, "install_command", None)),
+            ("Build", getattr(manifest, "build_command", None)),
+            ("Test", getattr(manifest, "test_command", None)),
+            ("Run", getattr(manifest, "run_command", None)),
+        ):
+            if value:
+                if isinstance(value, (list, tuple)):
+                    value = " ".join(str(v) for v in value)
+                project_facts.append(f"{label}: {value}")
+
+        if project_facts:
+            repository_context += (
+                "\n\nActual Project Facts (authoritative)\n\n"
+                + "\n".join(project_facts)
+                + "\n\nOnly these commands and tools exist for this "
+                "project. Never propose a file, script or tool that "
+                "is not listed here and not present in Generated Files."
+            )
+
         memory = self.vector_memory.search_text(
 
             "Review generated source code",
@@ -333,7 +399,7 @@ Exit Code
 
         if not report["affected_files"]:
 
-            report["affected_files"] = dict(
+            report["affected_files"] = list(
                 state.generated_files
             )
 
@@ -358,8 +424,6 @@ Exit Code
         # -----------------------------------------------------
 
         state.review_report = report
-        import json
-
         self.vector_memory.remember_review(
 
             json.dumps(
@@ -453,6 +517,20 @@ Exit Code
 
             state.status = "human_review_required"
 
+            state.metadata["review_decision"] = (
+                "human_review_required"
+            )
+
+            state.metadata["needs_fix"] = False
+
+            # This review is done; nothing is owed to the
+            # controller. The workflow ends on human review.
+            state.metadata["review_required"] = False
+
+            state.metadata[
+                "review_sequence"
+            ] = (state.metadata or {}).get("step_sequence")
+
             self.finish_reflection(
                 state,
                 success=False,
@@ -484,7 +562,159 @@ Exit Code
 
         }
 
-        state.status = "review_completed"
+        fix_strategy = (
+            report.get("fix_strategy", "")
+            .strip()
+            .replace("\n", " ")
+        )
+
+        needs_fix = bool(fix_strategy) and fix_strategy.lower() not in (
+            "no fix required",
+            "no fix needed",
+            "none",
+            "",
+        )
+
+        # Contract (authoritative):
+        #   CLEAN   -> status=workflow_completed, needs_fix=False,
+        #              recovery_agent=None  -> router returns None, END.
+        #   FIX     -> status=fix_required, needs_fix=True ->
+        #              router returns Fixer.
+        # `review_completed` alone NEVER implies a fix is required.
+        #
+        # The decision is made from STRUCTURED evidence only.
+        #
+        # It must never be derived from substrings in runner output.
+        # The historical repair loop was driven by the single line
+        # `[WinError 2] The system cannot find the file specified`:
+        # pytest was not installed, so no test ran at all, yet
+        # "error" appears inside "WinError". The old heuristic read
+        # that as a test failure, fell through both of its branches
+        # (execution succeeded AND "tests failed"), and kept the
+        # LLM's speculative `fix_strategy` -- which invented a
+        # missing `package.json` for a Python/FastAPI project and
+        # produced five byte-identical repairs.
+        execution_success = bool(
+            getattr(execution, "success", False)
+        )
+
+        test_report = state.test_report or {}
+
+        try:
+            tests_run = int(test_report.get("tests_run", 0) or 0)
+        except (TypeError, ValueError):
+            tests_run = 0
+
+        tests_available = bool(
+            test_report.get("tests_available", False)
+        )
+        tests_passed = bool(test_report.get("passed", False))
+        needs_tests = bool(test_report.get("needs_tests", False))
+
+        # A failed test suite is only real evidence of a defect when
+        # tests actually executed and did not pass.
+        tests_failed = tests_run > 0 and not tests_passed
+
+        # `test_exit_code < 0` is the "the test command never ran"
+        # sentinel, not a failing exit status.
+        test_exit_code = getattr(execution, "test_exit_code", -1)
+        runner_unavailable = (
+            test_exit_code is not None
+            and test_exit_code < 0
+            and tests_run <= 0
+        )
+
+        # No tests, or no test runner, is a COMPLETENESS gap. It is
+        # reported truthfully on the Project Card, but it is not
+        # evidence of a broken program and must never be handed to
+        # the LLM as a defect to repair.
+        missing_tests = (
+            (not tests_available)
+            or needs_tests
+            or runner_unavailable
+        )
+
+        runtime_failed = bool(
+            (state.runtime_stderr or "").strip()
+            or (state.traceback or "").strip()
+        )
+
+        state.metadata["test_evidence"] = {
+            "tests_run": tests_run,
+            "tests_available": tests_available,
+            "tests_passed": tests_passed,
+            "tests_failed": tests_failed,
+            "runner_unavailable": runner_unavailable,
+            "missing_tests": missing_tests,
+            "runtime_failed": runtime_failed,
+        }
+
+        if missing_tests:
+            gaps = state.metadata.setdefault(
+                "completeness_gaps",
+                [],
+            )
+            gap = (
+                "No automated tests were executed for this project."
+            )
+            if gap not in gaps:
+                gaps.append(gap)
+
+        if runtime_failed:
+            # Output on stderr/traceback while the report claims
+            # success is contradictory evidence. Surface it instead
+            # of letting it start a repair loop on its own.
+            gaps = state.metadata.setdefault(
+                "completeness_gaps",
+                [],
+            )
+            gap = (
+                "Runtime error output was reported while execution "
+                "was marked successful."
+            )
+            if gap not in gaps:
+                gaps.append(gap)
+
+        # Authoritative rule: a failed ExecutionReport must never be
+        # completed as a successful workflow, and tests that genuinely
+        # ran and failed always require a repair. Otherwise the review
+        # is CLEAN. The RCA prompt is biased toward inventing a defect
+        # ("analyzing runtime failure"), so a non-empty
+        # `fix_strategy` cannot start a repair loop by itself.
+        needs_fix = (not execution_success) or tests_failed
+
+        state.execution_success = execution_success
+
+        if needs_fix:
+            state.status = "fix_required"
+            state.metadata["needs_fix"] = True
+            state.metadata["review_decision"] = "fix_required"
+        else:
+            state.status = "workflow_completed"
+            state.metadata["needs_fix"] = False
+            state.metadata["recovery_agent"] = None
+            state.metadata["review_decision"] = "clean"
+
+        # The Fixer sets `review_required` before every repair. This
+        # review answers it, so the flag is cleared here: the
+        # controller may now end the workflow on this decision. The
+        # workflow step pins the decision to the state that produced
+        # it, so a later agent run makes the review detectably stale.
+        state.metadata["review_required"] = False
+        state.metadata["review_sequence"] = (
+            (state.metadata or {}).get("step_sequence")
+        )
+        state.metadata["review_fix_attempts"] = state.fix_attempts
+
+        self.logger.info(
+            "DEBUG_REVIEW_STATE: "
+            f"status={state.status} "
+            f"current_agent={state.current_agent} "
+            f"needs_fix={state.metadata.get('needs_fix')} "
+            f"fix_strategy={fix_strategy!r} "
+            f"recovery_agent={state.metadata.get('recovery_agent')} "
+            f"workflow_history={state.metadata.get('workflow_history')}"
+        )
 
         # -----------------------------------------------------
         # Reflection
@@ -505,5 +735,14 @@ Exit Code
         self.logger.info(
             "Reviewer completed successfully."
         )
+
+        from collaboration.task_scheduler import TaskScheduler
+        scheduler = TaskScheduler()
+        if state.execution_plan is not None and state.current_task_id:
+            for phase in state.execution_plan.phases:
+                for task in phase.tasks:
+                    if task.id == state.current_task_id:
+                        scheduler.mark_completed(task)
+                        break
 
         return state

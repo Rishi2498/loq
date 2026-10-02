@@ -1,6 +1,8 @@
 from pathlib import Path
 import shutil
 
+from services.path_safety import PathSafetyError, resolve_within
+
 
 class FileWriter:
 
@@ -12,9 +14,27 @@ class FileWriter:
 
     # ----------------------------------------
 
+    def _resolve(self, relative_path: str) -> Path:
+        """
+        Resolve a relative path, refusing to escape the workspace.
+
+        Generated code must never be written into the repository
+        source tree or any other location outside the assigned
+        project workspace. The check itself lives in
+        ``services.path_safety`` so every writer shares one
+        definition of containment.
+        """
+
+        try:
+            return resolve_within(self.workspace, relative_path)
+
+        except PathSafetyError as exc:
+            raise ValueError(str(exc)) from exc
+
+    # ----------------------------------------
     def write(self, relative_path: str, content: str):
 
-        file_path = self.workspace / relative_path
+        file_path = self._resolve(relative_path)
 
         file_path.parent.mkdir(
             parents=True,

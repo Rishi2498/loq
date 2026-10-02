@@ -1,0 +1,54 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a FastAPI calculator API",
+    "goal": "Develop a simple calculator API using FastAPI",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "User intends to create a new project",
+        "FastAPI will be used as the framework"
+    ],
+    "risks": [
+        "Framework mismatch",
+        "Missing dependencies"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Plan FastAPI calculator API",
+                    "description": "Analyze requirements and design the API structure",
+                    "objective": "Define endpoints for calculator operations",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "User requirements for calculator API"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "FastAPI documentation",
+                        "HTTP methods guide"
+                    ],
+                    "validation": "Confirm API endpoints and operations",
+                    "expected_output": "API design document",
+                    "failure_recovery": "Reassess requirements and adjust plan",
+                    "success_criteria": "Clear API structure defined",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

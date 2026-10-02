@@ -1,0 +1,85 @@
+{
+    "request_type": "Project Creation",
+    "summary": "Build a simple FastAPI hello world API",
+    "goal": "Create a minimal FastAPI application that returns a 'Hello World' response",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Very Easy",
+    "estimated_duration": "15 minutes",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "No existing project structure",
+        "Python 3.8+ environment",
+        "pip installed"
+    ],
+    "risks": [
+        "Missing dependencies",
+        "Incorrect file structure",
+        "Port conflicts"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_workspace_scan",
+                    "title": "Scan existing workspace",
+                    "description": "Analyze the existing workspace, project structure, framework, language, dependencies, entry points, routes, services, database and reusable modules.",
+                    "objective": "Determine the existing repository architecture before implementation begins.",
+                    "agent": "Workspace",
+                    "action": "scan_repository",
+                    "priority": "High",
+                    "complexity": "Easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm repository structure, framework, language, dependencies and reusable components.",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Retry repository scan.",
+                    "success_criteria": "Repository structure and existing components are identified.",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define FastAPI project structure",
+                    "description": "Establish the minimal project architecture for a FastAPI application",
+                    "objective": "Create a plan for a simple API endpoint",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "5 minutes",
+                    "depends_on": [
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [
+                        "FastAPI framework guidelines"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "Python 3.8+"
+                    ],
+                    "validation": "Confirm minimal API structure",
+                    "expected_output": "Project architecture plan",
+                    "failure_recovery": "Fallback to basic Flask structure",
+                    "success_criteria": "Clear plan for API endpoint creation",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

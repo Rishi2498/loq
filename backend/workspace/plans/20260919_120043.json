@@ -1,0 +1,84 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a FastAPI calculator API with basic arithmetic operations",
+    "goal": "Develop a simple calculator API using FastAPI framework",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "specific calculator operations to implement"
+    ],
+    "assumptions": [
+        "Basic arithmetic operations (add, subtract, multiply, divide) will be implemented"
+    ],
+    "risks": [
+        "Incorrect FastAPI setup",
+        "Missing dependency installation"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_workspace_scan",
+                    "title": "Scan existing workspace",
+                    "description": "Analyze the existing workspace, project structure, framework, language, dependencies, entry points, routes, services, database and reusable modules.",
+                    "objective": "Determine the existing repository architecture before implementation begins.",
+                    "agent": "Workspace",
+                    "action": "scan_repository",
+                    "priority": "High",
+                    "complexity": "Easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm repository structure, framework, language, dependencies and reusable components.",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Retry repository scan.",
+                    "success_criteria": "Repository structure and existing components are identified.",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Plan FastAPI calculator project structure",
+                    "description": "Define project architecture, dependencies, and endpoint requirements",
+                    "objective": "Establish project structure and technical specifications",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [
+                        "FastAPI framework documentation"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "package manager"
+                    ],
+                    "validation": "Verify project structure matches FastAPI best practices",
+                    "expected_output": "Project architecture plan with dependency list",
+                    "failure_recovery": "Fallback to minimal FastAPI setup",
+                    "success_criteria": "Project structure and dependencies are validated",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

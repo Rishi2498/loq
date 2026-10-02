@@ -16,7 +16,7 @@ class ErrorClassifier:
 
         result = ErrorClassification()
 
-        if report["success"]:
+        if report.success:
 
             result.category = "success"
             result.severity = "none"
@@ -36,7 +36,7 @@ class ErrorClassifier:
             stderr = report.stderr
 
             errors = "\n".join(
-                e.message
+                e.message if hasattr(e, "message") else str(e)
                 for e in report.errors
             )
 

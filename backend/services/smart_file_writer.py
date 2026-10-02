@@ -4,6 +4,8 @@ import shutil
 from pathlib import Path
 from datetime import datetime
 
+from services.path_safety import PathSafetyError, resolve_within
+
 
 class SmartFileWriter:
 
@@ -39,8 +41,26 @@ class SmartFileWriter:
 
         workspace = Path(workspace)
 
-        target = workspace / relative_path
-        
+        # Containment is mandatory here: this is the writer Coder and
+        # Fixer use for every generated and repaired file. Without it
+        # `../` traversal and absolute paths wrote straight through
+        # the workspace, and `mkdir(parents=True)` happily created the
+        # parents they needed.
+        try:
+            target = resolve_within(workspace, relative_path)
+
+        except PathSafetyError as exc:
+            report = {
+                "file": str(Path(workspace) / relative_path),
+                "created": False,
+                "updated": False,
+                "skipped": True,
+                "backup": None,
+                "error": str(exc),
+            }
+
+            raise PathSafetyError(str(exc)) from exc
+
         report = {
 
             "file": str(target),

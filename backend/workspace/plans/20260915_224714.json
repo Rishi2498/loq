@@ -1,0 +1,56 @@
+{
+    "request_type": "create_calculator",
+    "summary": "Create a calculator application with unspecified framework and language",
+    "goal": "Develop a functional calculator application",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework",
+        "language",
+        "calculator_type"
+    ],
+    "assumptions": [
+        "Basic command-line calculator assumed if no framework specified"
+    ],
+    "risks": [
+        "Unclear requirements may lead to misaligned implementation"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Initiate repository scan",
+                    "description": "Scan existing workspace to determine project state",
+                    "objective": "Identify existing files, framework, and language",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "repository_structure",
+                        "framework_detection"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "workspace_scanner"
+                    ],
+                    "validation": "Confirm framework and language detection",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Fallback to blank project creation",
+                    "success_criteria": "Repository state fully documented",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

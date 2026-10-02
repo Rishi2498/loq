@@ -1,0 +1,233 @@
+{
+    "request_type": "project_creation",
+    "summary": "Build a simple FastAPI hello world API",
+    "goal": "Create a minimal FastAPI application that returns a 'Hello World' response",
+    "workspace_action": "modify_project",
+    "overall_complexity": "easy",
+    "estimated_duration": "15 minutes",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "No existing project structure",
+        "Minimal FastAPI setup required"
+    ],
+    "risks": [
+        "Incorrect dependency installation",
+        "Missing development environment setup"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Initialize project structure",
+                    "description": "Create project directory and basic file structure for FastAPI",
+                    "objective": "Establish a new project with required directories and files",
+                    "agent": "Workspace",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "very_easy",
+                    "estimated_duration": "2 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "project_type",
+                        "framework"
+                    ],
+                    "required_files": [
+                        "main.py",
+                        "requirements.txt"
+                    ],
+                    "required_tools": [
+                        "python3",
+                        "pip"
+                    ],
+                    "validation": "Verify directory structure and file creation",
+                    "expected_output": "Project directory with main.py and requirements.txt",
+                    "failure_recovery": "Reattempt directory creation with error logging",
+                    "success_criteria": "Files created successfully",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_2",
+                    "title": "Plan API endpoints",
+                    "description": "Define the structure and dependencies for the FastAPI application",
+                    "objective": "Create a plan for the 'Hello World' endpoint",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "easy",
+                    "estimated_duration": "5 minutes",
+                    "depends_on": [
+                        "task_1"
+                    ],
+                    "required_context": [
+                        "framework",
+                        "project_type"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm endpoint structure matches requirements",
+                    "expected_output": "Endpoint plan with dependency list",
+                    "failure_recovery": "Reassess endpoint requirements",
+                    "success_criteria": "Endpoint plan validated",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 3,
+            "name": "Implementation",
+            "tasks": [
+                {
+                    "id": "task_3",
+                    "title": "Implement FastAPI application",
+                    "description": "Write code for the 'Hello World' endpoint and dependencies",
+                    "objective": "Create a functional FastAPI application",
+                    "agent": "Coder",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [
+                        "task_2"
+                    ],
+                    "required_context": [
+                        "framework",
+                        "project_type"
+                    ],
+                    "required_files": [
+                        "main.py"
+                    ],
+                    "required_tools": [
+                        "python3",
+                        "pip"
+                    ],
+                    "validation": "Test endpoint functionality",
+                    "expected_output": "Working 'Hello World' endpoint",
+                    "failure_recovery": "Debug code with error logging",
+                    "success_criteria": "Endpoint returns correct response",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 4,
+            "name": "Verification",
+            "tasks": [
+                {
+                    "id": "task_4",
+                    "title": "Verify application functionality",
+                    "description": "Test the FastAPI application to ensure it works as expected",
+                    "objective": "Confirm the 'Hello World' endpoint is operational",
+                    "agent": "Validator",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "easy",
+                    "estimated_duration": "5 minutes",
+                    "depends_on": [
+                        "task_3"
+                    ],
+                    "required_context": [
+                        "framework",
+                        "project_type"
+                    ],
+                    "required_files": [
+                        "main.py"
+                    ],
+                    "required_tools": [
+                        "python3",
+                        "curl"
+                    ],
+                    "validation": "Confirm endpoint returns correct response",
+                    "expected_output": "Successful test results",
+                    "failure_recovery": "Re-run tests with debugging information",
+                    "success_criteria": "All tests pass successfully",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 5,
+            "name": "Implementation Completion",
+            "tasks": [
+                {
+                    "id": "task_tester_run",
+                    "title": "Run automated tests",
+                    "description": "Execute tests to verify the implementation works correctly.",
+                    "objective": "Test report with passing results.",
+                    "agent": "Tester",
+                    "action": "test",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_4"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Tester stage completed successfully.",
+                    "expected_output": "Test report with passing results.",
+                    "failure_recovery": "Retry Tester stage.",
+                    "success_criteria": "Tester stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_executor_run",
+                    "title": "Run the application",
+                    "description": "Execute the application to verify it starts and responds correctly.",
+                    "objective": "Successful local execution.",
+                    "agent": "Executor",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_tester_run"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Executor stage completed successfully.",
+                    "expected_output": "Successful local execution.",
+                    "failure_recovery": "Retry Executor stage.",
+                    "success_criteria": "Executor stage completed.",
+                    "status": "pending"
+                },
+                {
+                    "id": "task_reviewer_check",
+                    "title": "Review implementation",
+                    "description": "Review the final implementation for quality and completeness.",
+                    "objective": "Approved review report.",
+                    "agent": "Reviewer",
+                    "action": "review",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_executor_run"
+                    ],
+                    "required_context": [],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm Reviewer stage completed successfully.",
+                    "expected_output": "Approved review report.",
+                    "failure_recovery": "Retry Reviewer stage.",
+                    "success_criteria": "Reviewer stage completed.",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

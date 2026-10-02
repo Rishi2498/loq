@@ -1,0 +1,57 @@
+{
+    "request_type": "create_project",
+    "summary": "Create a FastAPI calculator API with basic arithmetic operations",
+    "goal": "Develop a simple calculator API using FastAPI framework",
+    "workspace_action": "modify_project",
+    "overall_complexity": "medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [],
+    "assumptions": [
+        "User wants basic CRUD operations for calculator",
+        "No database required",
+        "API will handle addition, subtraction, multiplication, division"
+    ],
+    "risks": [
+        "Potential division by zero error",
+        "Incorrect API endpoint design",
+        "Missing error handling for invalid inputs"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Analyze calculator API requirements",
+                    "description": "Determine required endpoints for calculator operations",
+                    "objective": "Define API endpoints for arithmetic operations",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "15 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "User request for calculator API",
+                        "FastAPI framework"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "FastAPI documentation",
+                        "Python environment"
+                    ],
+                    "validation": "Verify endpoint definitions match user requirements",
+                    "expected_output": "Endpoint specifications for calculator API",
+                    "failure_recovery": "Reassess requirements with user clarification",
+                    "success_criteria": "Endpoints defined for add, subtract, multiply, divide",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

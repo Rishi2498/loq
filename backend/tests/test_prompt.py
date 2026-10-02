@@ -1,7 +1,10 @@
 from services.prompt_service import PromptService
 
-service = PromptService()
 
-planner = service.load("planner.md")
+def test_prompt_loads_planner():
+    service = PromptService()
 
-print(planner)
+    planner = service.load("planner.md")
+
+    print(planner)
+    assert planner

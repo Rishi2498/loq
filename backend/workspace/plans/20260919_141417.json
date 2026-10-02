@@ -1,0 +1,85 @@
+{
+    "request_type": "create_calculator",
+    "summary": "Create a calculator application with unspecified framework and language",
+    "goal": "Develop a functional calculator application capable of performing basic arithmetic operations",
+    "workspace_action": "modify_project",
+    "overall_complexity": "Medium",
+    "estimated_duration": "2 hours",
+    "requires_memory": true,
+    "requires_browser": false,
+    "requires_repository_scan": true,
+    "requires_existing_code": false,
+    "missing_information": [
+        "framework",
+        "language",
+        "calculator_type"
+    ],
+    "assumptions": [
+        "Default to common frameworks like Python/JavaScript if unspecified"
+    ],
+    "risks": [
+        "Unclear requirements may lead to misaligned implementation"
+    ],
+    "phases": [
+        {
+            "phase": 1,
+            "name": "Repository Discovery",
+            "tasks": [
+                {
+                    "id": "task_workspace_scan",
+                    "title": "Scan existing workspace",
+                    "description": "Analyze the existing workspace, project structure, framework, language, dependencies, entry points, routes, services, database and reusable modules.",
+                    "objective": "Determine the existing repository architecture before implementation begins.",
+                    "agent": "Workspace",
+                    "action": "scan_repository",
+                    "priority": "High",
+                    "complexity": "Easy",
+                    "estimated_duration": "10 minutes",
+                    "depends_on": [],
+                    "required_context": [
+                        "workspace_location"
+                    ],
+                    "required_files": [],
+                    "required_tools": [],
+                    "validation": "Confirm repository structure, framework, language, dependencies and reusable components.",
+                    "expected_output": "Repository analysis report",
+                    "failure_recovery": "Retry repository scan.",
+                    "success_criteria": "Repository structure and existing components are identified.",
+                    "status": "pending"
+                }
+            ]
+        },
+        {
+            "phase": 2,
+            "name": "Planning",
+            "tasks": [
+                {
+                    "id": "task_1",
+                    "title": "Define calculator requirements",
+                    "description": "Establish operational scope including supported operations and user interface preferences",
+                    "objective": "Create a clear specification document for the calculator application",
+                    "agent": "Planner",
+                    "action": "execute",
+                    "priority": "High",
+                    "complexity": "Medium",
+                    "estimated_duration": "30 minutes",
+                    "depends_on": [
+                        "task_workspace_scan"
+                    ],
+                    "required_context": [
+                        "user_input"
+                    ],
+                    "required_files": [],
+                    "required_tools": [
+                        "specification_template.md"
+                    ],
+                    "validation": "Confirm requirements align with user expectations",
+                    "expected_output": "Completed requirements specification document",
+                    "failure_recovery": "Re-evaluate user request for clarification",
+                    "success_criteria": "All core operations and UI elements are documented",
+                    "status": "pending"
+                }
+            ]
+        }
+    ]
+}

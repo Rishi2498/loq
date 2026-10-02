@@ -39,13 +39,13 @@ class RetryManager:
         retry.retry_required = True
 
         if execution_report.errors:
-
+            first_error = execution_report.errors[0]
             retry.last_error = (
-                execution_report.errors[0].message
+                first_error.message if hasattr(first_error, "message") else str(first_error)
             )
 
             retry.retry_reason = (
-                execution_report.errors[0].type
+                first_error.type if hasattr(first_error, "type") else "RuntimeError"
             )
 
         retry.next_retry()

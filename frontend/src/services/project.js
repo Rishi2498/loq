@@ -1,9 +1,9 @@
-import api from "./api";
+import api, { BACKEND_URL } from "./api.js";
 
 export async function generateProject(prompt) {
 
     const response = await fetch(
-        "http://127.0.0.1:8000/generate-stream",
+        `${BACKEND_URL}/api/generate-stream`,
         {
             method: "POST",
             headers: {
@@ -39,7 +39,7 @@ export async function generateProject(prompt) {
 
 export async function getProjects() {
 
-    const response = await api.get("/projects");
+    const response = await api.get("/api/projects");
 
     return response.data;
 
@@ -47,7 +47,7 @@ export async function getProjects() {
 
 export async function getProject(id) {
 
-    const response = await api.get(`/projects/${id}`);
+    const response = await api.get(`/api/projects/${id}`);
 
     return response.data;
 
