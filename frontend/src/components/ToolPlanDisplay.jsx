@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
 import {
     planTools,
     executePlan,

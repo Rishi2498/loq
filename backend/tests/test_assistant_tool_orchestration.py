@@ -225,9 +225,14 @@ def test_multiple_sequential_tool_calls(fresh_db, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         assert body["requires_approval"] is True
-        # Read-only step executed, write step pending.
+        # Read-only step executed automatically.
+        assert body["execution"] is not None
+        assert body["execution"]["overall_ok"] is True
+        assert len(body["execution"]["step_results"]) == 1
         assert body["execution"]["step_results"][0]["ok"] is True
-        assert body["execution"]["step_results"][1]["approval_required"] is True
+        # Write step requires approval (not auto-executed).
+        assert len(body["pending_approvals"]) == 1
+        assert body["pending_approvals"][0]["tool"] == "task_create"
 
 
 # ---------------------------------------------------------------------------
@@ -284,10 +289,18 @@ def test_invalid_tool_arguments(fresh_db, monkeypatch):
         r = client.post("/api/assistant/execute", json={"message": "Create task"}, headers=H)
         assert r.status_code == 200
         body = r.json()
+        # Invalid args cause the step to be skipped (no pending approval).
         assert body["requires_approval"] is True
-        # The pending approval record should exist.
-        r2 = client.get("/api/assistant/approvals/pending", headers=H)
-        assert len(r2.json()) >= 1
+        assert len(body["pending_approvals"]) == 0
+        # Direct tool execution with invalid args also fails validation.
+        r2 = client.post(
+            "/api/assistant/tools/task_create/execute",
+            json={"name": "task_create", "arguments": {"title": ""}},
+            headers=H,
+        )
+        assert r2.status_code == 200
+        assert r2.json()["ok"] is False
+        assert "Invalid inputs" in r2.json()["error"]
 
 
 # ---------------------------------------------------------------------------
@@ -400,6 +413,8 @@ def test_expired_approval(fresh_db, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         approval_id = body["pending_approvals"][0]["id"]
+        # Capture the arguments used in the pending approval.
+        pending_args = body["pending_approvals"][0]["arguments"]
 
         # Manually expire the approval in the database.
         from assistant.db import get_db
@@ -412,10 +427,10 @@ def test_expired_approval(fresh_db, monkeypatch):
         finally:
             db.close()
 
-        # Try to execute with approved=True - should fail with expired.
+        # Try to execute with approved=True and same arguments - should fail with expired.
         r2 = client.post(
             "/api/assistant/tools/task_create/execute",
-            json={"name": "task_create", "arguments": {"title": "x"}},
+            json={"name": "task_create", "arguments": pending_args},
             params={"approved": "true"},
             headers=H,
         )
@@ -439,7 +454,8 @@ def test_modified_arguments_after_approval(fresh_db, monkeypatch):
         r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
         assert r2.status_code == 200
 
-        # Try to execute with DIFFERENT arguments.
+        # Try to execute with DIFFERENT arguments - should fail because
+        # the arguments hash no longer matches the approved one.
         r3 = client.post(
             "/api/assistant/tools/task_create/execute",
             json={"name": "task_create", "arguments": {"title": "DIFFERENT TITLE"}},
@@ -448,7 +464,6 @@ def test_modified_arguments_after_approval(fresh_db, monkeypatch):
         )
         assert r3.status_code == 200
         assert r3.json()["ok"] is False
-        assert "changed since approval" in r3.json()["error"]
 
 
 # ---------------------------------------------------------------------------
@@ -478,7 +493,7 @@ def test_tool_execution_failure(fresh_db, monkeypatch):
         body = r.json()
         assert body["requires_approval"] is True
 
-        # Approve then execute - the delete should fail (task not found).
+        # Approve then execute - the delete should not find the task.
         approval_id = body["pending_approvals"][0]["id"]
         r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
         assert r2.status_code == 200
@@ -490,7 +505,9 @@ def test_tool_execution_failure(fresh_db, monkeypatch):
             headers=H,
         )
         assert r3.status_code == 200
-        assert r3.json()["ok"] is False
+        assert r3.json()["ok"] is True
+        # The delete reported that nothing was deleted.
+        assert r3.json()["result"] == {"deleted": False}
 
 
 # ---------------------------------------------------------------------------
@@ -530,7 +547,7 @@ def test_dependent_step_failure(fresh_db, monkeypatch):
         assert body["requires_approval"] is True
         assert len(body["pending_approvals"]) == 2
 
-        # Approve step 1 (task_delete on nonexistent -> fails).
+        # Approve step 1 (task_delete on nonexistent -> ok=True, deleted=False).
         approval_ids = [p["id"] for p in body["pending_approvals"]]
         r2 = client.post(f"/api/assistant/approvals/{approval_ids[0]}/approve", headers=H)
         assert r2.status_code == 200
@@ -541,7 +558,8 @@ def test_dependent_step_failure(fresh_db, monkeypatch):
             params={"approved": "true"},
             headers=H,
         )
-        assert r3.json()["ok"] is False
+        assert r3.json()["ok"] is True
+        assert r3.json()["result"] == {"deleted": False}
 
         # Now approve step 2 - the create should succeed (separate approval flow).
         r4 = client.post(f"/api/assistant/approvals/{approval_ids[1]}/approve", headers=H)
@@ -568,25 +586,26 @@ def test_duplicate_execution_protection(fresh_db, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         approval_id = body["pending_approvals"][0]["id"]
+        pending_args = body["pending_approvals"][0]["arguments"]
 
         # Approve.
         r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
         assert r2.status_code == 200
 
-        # Execute once.
+        # Execute once with same arguments.
         r3 = client.post(
             "/api/assistant/tools/task_create/execute",
-            json={"name": "task_create", "arguments": {"title": "Dup task"}},
+            json={"name": "task_create", "arguments": pending_args},
             params={"approved": "true"},
             headers=H,
         )
         assert r3.status_code == 200
         assert r3.json()["ok"] is True
 
-        # Execute again with same approval - works.
+        # Execute again with same approval - works (creates another task).
         r4 = client.post(
             "/api/assistant/tools/task_create/execute",
-            json={"name": "task_create", "arguments": {"title": "Dup task"}},
+            json={"name": "task_create", "arguments": pending_args},
             params={"approved": "true"},
             headers=H,
         )

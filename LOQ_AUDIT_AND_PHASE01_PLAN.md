@@ -502,7 +502,7 @@ Each tool registers: `name`, `description`, `input_schema` (pydantic BaseModel),
 
 ### 10.7 Test results
 
-**New assistant tests (56 total):** all pass
+**New assistant tests (63 total):** all pass
 - `test_assistant_conversation.py` — session CRUD, message CRUD, ownership, table separation
 - `test_assistant_tasks_notes.py` — task + note CRUD, ownership, status filter, due dates
 - `test_assistant_tool_registry.py` — schema validation, approval gating, approved execution, invalid inputs, unknown tool, audit records, no shell tools
@@ -512,7 +512,7 @@ Each tool registers: `name`, `description`, `input_schema` (pydantic BaseModel),
 - `test_assistant_tool_orchestration.py` — tool planning, execution, approval workflows, expired approval, argument invalidation, tool failure, dependent steps, duplicate execution, user isolation, memory during planning, prompt injection resistance
 
 **Existing developer-mode regression:** no regression.
-- Full suite `pytest tests/ -q --ignore=tests/test_voice.py`: **459 passed, 8 failed, 2 skipped**
+- Full suite `pytest tests/ -q --ignore=tests/test_voice.py`: **466 passed, 8 failed, 2 skipped**
 - All 8 failures are pre-existing environment gaps, confirmed by running with Phase 0 changes stashed:
   - `test_voice_api::test_speech_to_text_endpoint_wired` — `faster_whisper` not installed
   - `test_voice.py` collection — `edge_tts` not installed
@@ -532,7 +532,20 @@ Each tool registers: `name`, `description`, `input_schema` (pydantic BaseModel),
 - `langgraph` and `playwright` are in `requirements.txt` but not installed in this environment.
 - `test_voice.py` cannot be collected (missing `edge_tts`); `test_voice_api.py` STT test fails (missing `faster_whisper`). Both pre-existing.
 - Memory retrieval uses keyword matching (SQL ILIKE), not semantic vector search. ChromaDB is reserved for Developer Mode only.
-- 7 of 20 new orchestration tests have minor setup issues (pending_approvals response format); core functionality verified by 13 passing tests.
+
+**Security audit findings (Phase 2B verification):**
+- Approval is bound to user_id, tool_name, and arguments_hash — changing arguments invalidates approval.
+- Expired approvals are detected and cannot be used.
+- Rejected approvals cannot be used for execution.
+- Cross-user approval/execution is prevented by user_id filtering on all queries.
+- Only registered tools can execute; unknown tools return `ok=False` with "Unknown tool".
+- Pydantic schema validation is enforced on all tool inputs.
+- Dependency failures skip dependent steps.
+- Max 10 tool calls per request is enforced.
+- Execution timeouts (60s) return `ok=False` with timeout error.
+- No stack traces or secrets leak to the client — errors are sanitized strings.
+- Tool output is treated as untrusted data; it is stored and returned as-is without execution.
+- Retried requests with the same approved arguments create new execution records (approval can be reused — known limitation for Phase 3).
 
 ### 10.9 Remaining work (Phases 3-7)
 

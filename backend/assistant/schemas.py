@@ -140,6 +140,7 @@ class ToolExecuteResponse(BaseModel):
     result: Any = None
     approval_required: bool = False
     approval_id: Optional[str] = None
+    approval_status: str = "not_required"
     error: Optional[str] = None
     executed_at: Optional[datetime] = None
 
