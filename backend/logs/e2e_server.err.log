@@ -1,7 +1,0 @@
-2026-09-30 20:59:45,912 | INFO     | LoqAI.LLM | Calling model: qwen3:8b
-2026-09-30 20:59:53,754 | INFO     | LoqAI.LLM | LLM Service initialized.
-INFO:     Started server process [10604]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-2026-09-30 21:36:59,574 | INFO     | LoqAI.API | GET /health -> 200 (0.02s)

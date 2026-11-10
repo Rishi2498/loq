@@ -9,8 +9,20 @@ from api.routes import router
 from api.voice import router as voice_router
 from api.middleware import RequestLoggingMiddleware
 from api.exceptions import register_exception_handlers
+from config.settings import settings
+
+
+def _parse_allowed_origins(value: str) -> list[str]:
+    """Parse a comma-separated ALLOWED_ORIGINS setting into a list."""
+    return [
+        origin.strip()
+        for origin in (value or "").split(",")
+        if origin.strip()
+    ]
+
+
 # ---------------------------------------------------------
-# Application Lifespan
+# FastAPI App
 # ---------------------------------------------------------
 
 @asynccontextmanager
@@ -47,10 +59,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],        # Later replace with React URL
+    allow_origins=_parse_allowed_origins(settings.ALLOWED_ORIGINS),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Accept"],
 )
 
 # ---------------------------------------------------------

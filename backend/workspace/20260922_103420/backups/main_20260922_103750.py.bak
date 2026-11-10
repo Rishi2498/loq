@@ -1,3 +1,0 @@
-{
-  "error": "Invalid request. The current file is 'main.py', but the project request requires a React application with Vite."
-}

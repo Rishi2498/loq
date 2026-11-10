@@ -1,2 +1,94 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
 venv/
 vvenv/
+env/
+.venv/
+.venv/
+
+# Environment / credentials (keep local .env, never commit it)
+.env
+.env.local
+.env.*.local
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+logs/
+*.log
+backend/logs/
+backend/server_stdout.log
+backend/server_stderr.log
+
+# Bytecode / cache artifacts
+backend/__pycache__/
+backend/**/__pycache__/
+
+# Generated databases / vector stores
+backend/.loq/
+backend/.loqai_vector_db/
+backend/chroma_db/
+backend/memory/chroma_db/
+*.sqlite3
+*.sqlite
+*.db
+
+# Audio / media artifacts
+*.wav
+*.mp3
+backend/output.wav
+backend/test.mp3
+
+# Workspaces / generated projects
+backend/workspace/
+
+# Caches
+backend/.loqai_cache.json
+.cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Distribution / build
+*.zip
+*.whl
+dist/
+build/
+*.egg-info/
+.eggs/
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+package-lock.json
+
+# Voice service
+voice_service/__pycache__/
+voice_service/output/
+voice_service/*.log
+
+# Misc tracked generated files to stop tracking (kept locally)
+backend/agents.zip
+backend/application.zip
+backend/automation.zip
+backend/collaboration.zip
+backend/models.zip
+backend/services.zip
+backend/project_tree.txt
+backend/package-lock.json
+backend/package.json
+backend/debug_router_output.txt
+backend/test_output.txt
+backend/test_result.txt
