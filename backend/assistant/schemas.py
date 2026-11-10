@@ -120,6 +120,10 @@ class ChatResponse(BaseModel):
     intent: str
     memories_used: list[dict] = []
     memory_proposals: list[dict] = []
+    plan_available: bool = False
+    plan: Optional[dict] = None
+    clarification_needed: bool = False
+    clarification_question: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -217,4 +221,78 @@ class MemoryReviewRequest(BaseModel):
     category: Optional[str] = Field(default=None, max_length=50)
     importance_score: Optional[int] = Field(default=None, ge=1, le=10)
     confidence_score: Optional[int] = Field(default=None, ge=1, le=10)
+
+
+# ---------------------------------------------------------------------------
+# Tool planning and execution
+# ---------------------------------------------------------------------------
+
+class ToolPlanStepRequest(BaseModel):
+    step: int = Field(..., ge=1)
+    tool: str
+    description: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    requires_approval: bool = False
+    depends_on: list[int] = Field(default_factory=list)
+
+
+class ToolPlanRequest(BaseModel):
+    intent: str
+    explanation: str
+    steps: list[ToolPlanStepRequest] = Field(default_factory=list)
+    clarification_needed: bool = False
+    clarification_question: Optional[str] = None
+
+
+class ToolPlanResponse(BaseModel):
+    intent: str
+    explanation: str
+    steps: list[ToolPlanStepRequest]
+    clarification_needed: bool
+    clarification_question: Optional[str] = None
+
+
+class PlanAndExecuteRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+    auto_execute_readonly: bool = Field(
+        default=True,
+        description="Automatically execute read-only steps without approval prompt",
+    )
+
+
+class PlanAndExecuteResponse(BaseModel):
+    plan: ToolPlanResponse
+    execution: Optional[dict] = None
+    message: str
+    requires_approval: bool = False
+    pending_approvals: list[dict] = []
+
+
+class ExecutionHistoryResponse(BaseModel):
+    id: str
+    session_id: Optional[str] = None
+    tool_name: str
+    step_order: Optional[int] = None
+    depends_on: str
+    inputs: str
+    arguments_hash: Optional[str] = None
+    approval_required: bool
+    approval_status: str
+    approval_expires_at: Optional[str] = None
+    result: str
+    error: str
+    executed_at: Optional[str] = None
+
+
+class PendingApprovalResponse(BaseModel):
+    id: str
+    tool_name: str
+    inputs: str
+    arguments_hash: Optional[str] = None
+    approval_expires_at: Optional[str] = None
+    expired: bool
+    step_order: Optional[int] = None
+    session_id: Optional[str] = None
+
 

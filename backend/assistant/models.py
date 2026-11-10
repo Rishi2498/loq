@@ -88,18 +88,24 @@ class ToolExecution(Base):
     """Audit record of a typed tool execution.
 
     Kept in the assistant database (separate from Developer Mode memory)
-    for traceability and approval auditing.
+    for traceability and approval auditing. Each row represents one step
+    in a tool execution plan, linked to a conversation session.
     """
 
     __tablename__ = "tool_executions"
 
     id = Column(String, primary_key=True, default=_new_id)
     user_id = Column(String, index=True, nullable=False)
+    session_id = Column(String, nullable=True, index=True)  # conversation session this step belongs to
     tool_name = Column(String, index=True, nullable=False)
+    step_order = Column(Integer, nullable=True)  # execution order within a plan
+    depends_on = Column(Text, nullable=True)  # JSON list of execution ids this step depends on
     # Validated inputs, serialised as JSON text.
     inputs = Column(Text, default="")
+    arguments_hash = Column(String, nullable=True)  # SHA-256 of validated inputs for approval invalidation
     approval_required = Column(Integer, default=0)  # boolean
-    approval_status = Column(String, default="not_required")  # not_required | pending | approved | denied
+    approval_status = Column(String, default="not_required")  # not_required | pending | approved | denied | expired
+    approval_expires_at = Column(DateTime(timezone=True), nullable=True)  # when approval expires
     result = Column(Text, default="")  # serialised result or error
     error = Column(Text, default="")
     executed_at = Column(DateTime(timezone=True), server_default=func.now())

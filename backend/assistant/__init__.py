@@ -7,4 +7,7 @@ logically separate from the ChromaDB project memory used by Developer
 Mode.
 """
 
-__all__ = ["db", "models", "orchestrator", "intent_router", "conversation"]
+__all__ = [
+    "db", "models", "orchestrator", "intent_router", "conversation",
+    "crud", "planning", "execution", "memory",
+]

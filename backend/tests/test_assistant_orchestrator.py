@@ -15,6 +15,15 @@ from assistant.db import get_db, init_db
 from assistant.orchestrator import AssistantOrchestrator
 from assistant.modes.developer_mode import DeveloperMode
 from assistant.modes.personal_mode import PersonalMode
+from assistant.planning import ToolPlan, ToolPlanStep
+
+
+def _empty_plan():
+    return ToolPlan(
+        intent="conversation",
+        explanation="No tools needed.",
+        steps=[],
+    )
 
 
 @pytest.fixture
@@ -73,7 +82,9 @@ def test_personal_intent_routes_to_llm_not_engine(fresh_db):
         }
     ) as personal_handle, patch(
         "services.service_container.get_services"
-    ) as get_services:
+    ) as get_services, patch(
+        "assistant.planning.ToolPlanningService.plan", return_value=_empty_plan()
+    ):
         services = MagicMock()
         services.llm = fake_llm
         get_services.return_value = services
@@ -121,7 +132,9 @@ def test_forced_personal_mode_ignores_intent(fresh_db):
         }
     ) as personal_handle, patch(
         "services.service_container.get_services"
-    ) as get_services:
+    ) as get_services, patch(
+        "assistant.planning.ToolPlanningService.plan", return_value=_empty_plan()
+    ):
         services = MagicMock()
         services.llm = fake_llm
         get_services.return_value = services

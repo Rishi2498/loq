@@ -253,4 +253,59 @@ export async function reviewMemory(review) {
     return response.data;
 }
 
+// ---------------------------------------------------------------------------
+// Tool planning & execution (Phase 2B)
+// ---------------------------------------------------------------------------
+
+export async function planTools(message, sessionId, autoExecuteReadOnly = true) {
+    const response = await assistantApi.post(
+        "/plan",
+        { message, session_id: sessionId, auto_execute_readonly: autoExecuteReadOnly },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function executePlan(message, sessionId, autoExecuteReadOnly = true) {
+    const response = await assistantApi.post(
+        "/execute",
+        { message, session_id: sessionId, auto_execute_readonly: autoExecuteReadOnly },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function listExecutions(sessionId, limit = 50) {
+    const params = sessionId ? { session_id: sessionId, limit } : { limit };
+    const response = await assistantApi.get(
+        "/executions", { params, headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function listPendingApprovals() {
+    const response = await assistantApi.get(
+        "/approvals/pending", { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function approveToolExecution(approvalId) {
+    const response = await assistantApi.post(
+        `/approvals/${approvalId}/approve`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function rejectToolExecution(approvalId) {
+    const response = await assistantApi.post(
+        `/approvals/${approvalId}/reject`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
 export default assistantApi;

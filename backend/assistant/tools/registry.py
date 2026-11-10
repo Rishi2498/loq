@@ -14,9 +14,10 @@ Shell execution and unrestricted filesystem tools are never registered.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from pydantic import BaseModel, ValidationError
@@ -127,6 +128,10 @@ class ToolRegistry:
         name: str,
         arguments: dict[str, Any],
         approved: bool = False,
+        session_id: Optional[str] = None,
+        step_order: Optional[int] = None,
+        depends_on: Optional[list[str]] = None,
+        arguments_hash: Optional[str] = None,
     ) -> ToolResult:
         """Execute ``name`` with validated ``arguments``.
 
@@ -135,7 +140,11 @@ class ToolRegistry:
         """
         tool = self.get(name)
         if tool is None:
-            self._record(user_id, name, arguments, None, "not_required", None, error="unknown tool")
+            self._record(
+                user_id, name, arguments, None, "not_required", None,
+                error="unknown tool", session_id=session_id,
+                step_order=step_order, depends_on=depends_on,
+            )
             return ToolResult(
                 ok=False, error=f"Unknown tool: {name}", approval_status="not_required",
             )
@@ -146,37 +155,109 @@ class ToolRegistry:
             try:
                 validated = tool.validate(arguments)
             except ValidationError as exc:
-                self._record(user_id, name, arguments, None, "not_required", None, error=str(exc))
+                self._record(
+                    user_id, name, arguments, None, "not_required", None,
+                    error=str(exc), session_id=session_id,
+                    step_order=step_order, depends_on=depends_on,
+                )
                 return ToolResult(
                     ok=False, error=f"Invalid inputs: {exc}", approval_status="not_required",
                 )
         else:
             validated = type("V", (), {"model_dump": lambda self: arguments})()
 
-        # 2. Approval gating.
-        if tool.requires_approval and not approved:
-            approval_id = uuid.uuid4().hex
+        # Compute arguments hash for approval invalidation.
+        validated_dict = validated.model_dump() if validated is not None else arguments
+        computed_hash = hashlib.sha256(
+            json.dumps(validated_dict, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        if arguments_hash is not None and arguments_hash != computed_hash:
+            # Arguments changed since approval: invalidate.
             self._record(
-                user_id, name, validated.model_dump(), approval_id, "pending", None,
+                user_id, name, validated_dict, None, "denied", None,
+                error="Arguments changed since approval; approval invalidated.",
+                session_id=session_id, step_order=step_order,
+                depends_on=depends_on, arguments_hash=computed_hash,
             )
             return ToolResult(
                 ok=False,
-                approval_required=True,
-                approval_id=approval_id,
-                approval_status="pending",
-                error=(
-                    f"Tool '{name}' requires explicit approval before execution."
-                ),
+                error="Tool arguments changed since approval; re-approval required.",
+                approval_status="denied",
             )
+
+        # 2. Approval gating.
+        if tool.requires_approval:
+            if not approved:
+                approval_id = uuid.uuid4().hex
+                expires_at = datetime.now(timezone.utc) + timedelta(
+                    minutes=DEFAULT_APPROVAL_EXPIRY_MINUTES
+                )
+                self._record(
+                    user_id, name, validated_dict, approval_id, "pending", None,
+                    session_id=session_id, step_order=step_order,
+                    depends_on=depends_on, arguments_hash=computed_hash,
+                    approval_expires_at=expires_at,
+                )
+                return ToolResult(
+                    ok=False,
+                    approval_required=True,
+                    approval_id=approval_id,
+                    approval_status="pending",
+                    error=(
+                        f"Tool '{name}' requires explicit approval before execution."
+                    ),
+                )
+            # approved=True: check that a valid approval exists,
+            # hasn't expired, and arguments match.
+            db = next(get_db())
+            try:
+                record = (
+                    db.query(models.ToolExecution)
+                    .filter(
+                        models.ToolExecution.user_id == user_id,
+                        models.ToolExecution.tool_name == name,
+                        models.ToolExecution.approval_status.in_(
+                            ["pending", "approved"]
+                        ),
+                        models.ToolExecution.arguments_hash == computed_hash,
+                    )
+                    .order_by(models.ToolExecution.executed_at.desc())
+                    .first()
+                )
+                if record is None:
+                    return ToolResult(
+                        ok=False,
+                        error=f"No valid pending approval for tool '{name}'.",
+                        approval_status="not_required",
+                    )
+                if record.approval_status == "expired" or (
+                    record.approval_expires_at is not None
+                    and _is_expired(record.approval_expires_at)
+                ):
+                    record.approval_status = "expired"
+                    db.commit()
+                    return ToolResult(
+                        ok=False,
+                        error=f"Approval for tool '{name}' has expired.",
+                        approval_status="expired",
+                    )
+                # Mark as approved if it was still pending.
+                if record.approval_status == "pending":
+                    record.approval_status = "approved"
+                    db.commit()
+            finally:
+                db.close()
 
         # 3. Execute.
         try:
-            kwargs = validated.model_dump() if validated is not None else arguments
+            kwargs = validated_dict
             result = tool.func(user_id=user_id, **kwargs)
             executed_at = datetime.now(timezone.utc)
             self._record(
-                user_id, name, validated.model_dump(), None, "approved", result,
-                executed_at=executed_at,
+                user_id, name, validated_dict, None, "approved", result,
+                executed_at=executed_at, session_id=session_id,
+                step_order=step_order, depends_on=depends_on,
+                arguments_hash=computed_hash,
             )
             return ToolResult(
                 ok=True, result=result, approval_status="approved",
@@ -185,8 +266,10 @@ class ToolRegistry:
         except Exception as exc:  # noqa: BLE001
             executed_at = datetime.now(timezone.utc)
             self._record(
-                user_id, name, validated.model_dump(), None, "denied", None,
+                user_id, name, validated_dict, None, "denied", None,
                 error=str(exc), executed_at=executed_at,
+                session_id=session_id, step_order=step_order,
+                depends_on=depends_on, arguments_hash=computed_hash,
             )
             return ToolResult(
                 ok=False, error=str(exc), approval_status="denied",
@@ -235,16 +318,26 @@ class ToolRegistry:
         *,
         error: Optional[str] = None,
         executed_at: Optional[datetime] = None,
+        session_id: Optional[str] = None,
+        step_order: Optional[int] = None,
+        depends_on: Optional[list[str]] = None,
+        arguments_hash: Optional[str] = None,
+        approval_expires_at: Optional[datetime] = None,
     ) -> None:
         db = next(get_db())
         try:
             record = models.ToolExecution(
                 id=approval_id or uuid.uuid4().hex,
                 user_id=user_id,
+                session_id=session_id,
                 tool_name=tool_name,
+                step_order=step_order,
+                depends_on=json.dumps(depends_on or []),
                 inputs=json.dumps(inputs or {}, default=str),
+                arguments_hash=arguments_hash,
                 approval_required=1 if approval_status in ("pending", "approved") else 0,
                 approval_status=approval_status,
+                approval_expires_at=approval_expires_at,
                 result=json.dumps(result, default=str) if result is not None else "",
                 error=error or "",
                 executed_at=executed_at,
@@ -253,6 +346,22 @@ class ToolRegistry:
             db.commit()
         finally:
             db.close()
+
+
+#: Default approval expiration: 10 minutes.
+DEFAULT_APPROVAL_EXPIRY_MINUTES = 10
+
+
+def _is_expired(expires_at: Any) -> bool:
+    """Compare an expiry datetime against now, handling naive/aware tz."""
+    try:
+        now = datetime.now(timezone.utc)
+        if expires_at.tzinfo is None:
+            # SQLite returns naive datetimes; compare as UTC-naive.
+            now = now.replace(tzinfo=None)
+        return expires_at < now
+    except Exception:
+        return True
 
 
 #: Singleton registry instance.

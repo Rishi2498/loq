@@ -10,6 +10,10 @@ from the request body.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
@@ -18,10 +22,12 @@ from sqlalchemy.orm import Session
 from assistant import conversation as convo_crud
 from assistant import crud
 from assistant.db import get_db
+from assistant.execution import ToolExecutionService
 from assistant.memory.extraction import MemoryExtractionService, contains_secret
 from assistant.memory.retrieval import MemoryRetrievalService
 from assistant.models import PersonalMemory, ToolExecution
 from assistant.orchestrator import AssistantOrchestrator
+from assistant.planning import ToolPlan, ToolPlanningService
 from assistant.schemas import (
     ChatRequest, ChatResponse, TaskCreate, TaskResponse, TaskUpdate,
     NoteCreate, NoteResponse, NoteUpdate, SessionCreate, SessionResponse,
@@ -29,6 +35,8 @@ from assistant.schemas import (
     AssistantHealth,
     MemoryCreate, MemoryUpdate, MemoryResponse, MemorySearchRequest,
     MemoryExtractionResponse, MemoryReviewRequest,
+    ToolPlanResponse, PlanAndExecuteRequest, PlanAndExecuteResponse,
+    ExecutionHistoryResponse, PendingApprovalResponse, ToolPlanStepRequest,
 )
 from assistant.security import current_user_id
 from assistant.tools import registry as tool_registry
@@ -151,6 +159,10 @@ def chat(
         intent=result.get("intent", "personal_chat"),
         memories_used=result.get("memories_used", []),
         memory_proposals=result.get("memory_proposals", []),
+        plan_available=bool(result.get("plan_available", False)),
+        plan=result.get("plan"),
+        clarification_needed=bool(result.get("clarification_needed", False)),
+        clarification_question=result.get("clarification_question"),
     )
 
 
@@ -335,6 +347,314 @@ def approve_tool(
         return {"approval_id": record.id, "status": "approved"}
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------------------
+# Tool planning and execution (Phase 2B)
+# ---------------------------------------------------------------------------
+
+_planner = ToolPlanningService()
+_executor = ToolExecutionService()
+
+
+@router.post("/plan", response_model=ToolPlanResponse)
+def plan_tools(
+    data: PlanAndExecuteRequest,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> ToolPlanResponse:
+    """Analyze a user message and produce a tool execution plan.
+
+    Does not execute any tools. Returns a validated plan that the
+    client can review before asking for execution.
+    """
+    # Retrieve relevant memories for planning context.
+    memories = _executor.retriever.retrieve(user_id, data.message, db=db)
+    memory_dicts = [
+        {
+            "id": m.id,
+            "category": m.category,
+            "content": m.content,
+            "importance_score": m.importance_score,
+            "confidence_score": m.confidence_score,
+        }
+        for m in memories
+    ]
+
+    plan = _planner.plan(user_id, data.message, memory_dicts)
+
+    return ToolPlanResponse(
+        intent=plan.intent,
+        explanation=plan.explanation,
+        steps=[
+            ToolPlanStepRequest(
+                step=s.step,
+                tool=s.tool,
+                description=s.description,
+                arguments=s.arguments,
+                requires_approval=s.requires_approval,
+                depends_on=s.depends_on,
+            )
+            for s in plan.steps
+        ],
+        clarification_needed=plan.clarification_needed,
+        clarification_question=plan.clarification_question,
+    )
+
+
+@router.post("/execute", response_model=PlanAndExecuteResponse)
+async def execute_plan(
+    data: PlanAndExecuteRequest,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> PlanAndExecuteResponse:
+    """Plan and execute tools for a user message.
+
+    Read-only steps are executed automatically if
+    ``auto_execute_readonly`` is true. Steps requiring approval return
+    a pending approval that the client must confirm via
+    ``/api/assistant/approvals/{id}/approve`` before execution.
+    """
+    # Retrieve relevant memories for planning context.
+    memories = _executor.retriever.retrieve(user_id, data.message, db=db)
+    memory_dicts = [
+        {
+            "id": m.id,
+            "category": m.category,
+            "content": m.content,
+            "importance_score": m.importance_score,
+            "confidence_score": m.confidence_score,
+        }
+        for m in memories
+    ]
+
+    plan = _planner.plan(user_id, data.message, memory_dicts)
+
+    # If clarification is needed, return without executing.
+    if plan.clarification_needed:
+        return PlanAndExecuteResponse(
+            plan=ToolPlanResponse(
+                intent=plan.intent,
+                explanation=plan.explanation,
+                steps=[
+                    ToolPlanStepRequest(
+                        step=s.step,
+                        tool=s.tool,
+                        description=s.description,
+                        arguments=s.arguments,
+                        requires_approval=s.requires_approval,
+                        depends_on=s.depends_on,
+                    )
+                    for s in plan.steps
+                ],
+                clarification_needed=True,
+                clarification_question=plan.clarification_question,
+            ),
+            execution=None,
+            message=plan.clarification_question or "Please clarify your request.",
+            requires_approval=False,
+            pending_approvals=[],
+        )
+
+    # If no steps, answer conversationally.
+    if not plan.steps:
+        return PlanAndExecuteResponse(
+            plan=ToolPlanResponse(
+                intent=plan.intent,
+                explanation=plan.explanation,
+                steps=[],
+                clarification_needed=False,
+                clarification_question=None,
+            ),
+            execution=None,
+            message=(
+                "I can help with that directly. What would you like to "
+                "know or do?"
+            ),
+            requires_approval=False,
+            pending_approvals=[],
+        )
+
+    # Separate read-only and approval-requiring steps.
+    readonly_steps = [
+        s for s in plan.steps
+        if not s.requires_approval
+    ]
+    approval_steps = [
+        s for s in plan.steps
+        if s.requires_approval
+    ]
+
+    execution_result = None
+    requires_approval = False
+    pending_approvals = []
+
+    # Execute read-only steps automatically if allowed.
+    if readonly_steps and data.auto_execute_readonly:
+        readonly_plan = ToolPlan(
+            intent=plan.intent,
+            explanation=plan.explanation + " (read-only steps executed)",
+            steps=readonly_steps,
+        )
+        execution_result = await _executor.execute_plan(
+            readonly_plan, user_id, session_id=data.session_id, db=db
+        )
+
+    # For approval-requiring steps, create pending approval records
+    # without executing.
+    if approval_steps:
+        requires_approval = True
+        for s in approval_steps:
+            tool = tool_registry.get(s.tool)
+            if tool is None:
+                continue
+            # Validate arguments first.
+            validated = None
+            if tool.input_schema is not None:
+                try:
+                    validated = tool.validate(s.arguments)
+                except Exception:
+                    continue
+            validated_dict = (
+                validated.model_dump() if validated is not None else s.arguments
+            )
+            computed_hash = hashlib.sha256(
+                json.dumps(validated_dict, sort_keys=True, default=str).encode()
+            ).hexdigest()
+            expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+            # Record a pending approval.
+            approval_id = str(uuid.uuid4().hex)
+            tool_registry._record(
+                user_id, s.tool, validated_dict, approval_id,
+                "pending", None,
+                session_id=data.session_id,
+                step_order=s.step,
+                depends_on=list(s.depends_on),
+                arguments_hash=computed_hash,
+                approval_expires_at=expires_at,
+            )
+            pending_approvals.append(
+                {
+                    "id": approval_id,
+                    "tool": s.tool,
+                    "description": s.description,
+                    "arguments": validated_dict,
+                    "requires_approval": True,
+                }
+            )
+
+    execution_dict = None
+    if execution_result is not None:
+        execution_dict = {
+            "overall_ok": execution_result.overall_ok,
+            "summary": execution_result.summary,
+            "step_results": [
+                {
+                    "step": sr.step,
+                    "tool": sr.tool,
+                    "ok": sr.ok,
+                    "result": sr.result,
+                    "error": sr.error,
+                    "approval_required": sr.approval_required,
+                    "approval_status": sr.approval_status,
+                    "execution_id": sr.execution_id,
+                }
+                for sr in execution_result.step_results
+            ],
+            "execution_ids": execution_result.execution_ids,
+        }
+
+    return PlanAndExecuteResponse(
+        plan=ToolPlanResponse(
+            intent=plan.intent,
+            explanation=plan.explanation,
+            steps=[
+                ToolPlanStepRequest(
+                    step=s.step,
+                    tool=s.tool,
+                    description=s.description,
+                    arguments=s.arguments,
+                    requires_approval=s.requires_approval,
+                    depends_on=s.depends_on,
+                )
+                for s in plan.steps
+            ],
+            clarification_needed=False,
+            clarification_question=None,
+        ),
+        execution=execution_dict,
+        message=execution_result.summary if execution_result else (
+            "Approval required for write operations."
+            if requires_approval else "Plan ready."
+        ),
+        requires_approval=requires_approval,
+        pending_approvals=pending_approvals,
+    )
+
+
+@router.get("/executions", response_model=list[ExecutionHistoryResponse])
+def execution_history(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    session_id: Optional[str] = None,
+    limit: int = 50,
+) -> list[ExecutionHistoryResponse]:
+    """Return tool execution history for a user."""
+    records = _executor.get_execution_history(
+        user_id, session_id=session_id, limit=limit, db=db
+    )
+    return [ExecutionHistoryResponse(**r) for r in records]
+
+
+@router.get("/approvals/pending", response_model=list[PendingApprovalResponse])
+def pending_approvals(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> list[PendingApprovalResponse]:
+    """Return pending tool approvals for a user."""
+    records = _executor.get_pending_approvals(user_id, db=db)
+    return [PendingApprovalResponse(**r) for r in records]
+
+
+@router.post("/approvals/{approval_id}/approve")
+def approve_pending(
+    approval_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+):
+    """Approve a pending tool execution so it can be re-run with
+    ``approved=true``.
+    """
+    ok = tool_registry.approve(approval_id, user_id)
+    if not ok:
+        raise HTTPException(
+            status_code=404, detail="No pending approval found"
+        )
+    return {"approval_id": approval_id, "status": "approved"}
+
+
+@router.post("/approvals/{approval_id}/reject")
+def reject_pending(
+    approval_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Reject a pending tool approval."""
+    record = (
+        db.query(ToolExecution)
+        .filter(
+            ToolExecution.id == approval_id,
+            ToolExecution.user_id == user_id,
+            ToolExecution.approval_status == "pending",
+        )
+        .first()
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=404, detail="No pending approval found"
+        )
+    record.approval_status = "denied"
+    db.commit()
+    return {"approval_id": approval_id, "status": "denied"}
 
 
 # ---------------------------------------------------------------------------

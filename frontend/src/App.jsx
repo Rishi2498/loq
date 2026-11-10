@@ -13,6 +13,7 @@ import AssistantChat from "./components/AssistantChat";
 import TaskList from "./components/TaskList";
 import NoteList from "./components/NoteList";
 import MemoryList from "./components/MemoryList";
+import ToolPlanDisplay from "./components/ToolPlanDisplay";
 
 import useAgentRun from "./hooks/useAgentRun";
 import useBackendStatus from "./hooks/useBackendStatus";
@@ -381,6 +382,7 @@ export default function App() {
                                 <TaskList />
                                 <NoteList />
                                 <MemoryList />
+                                <ToolPlanDisplay />
                             </div>
                         </div>
                     )}
