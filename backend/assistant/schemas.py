@@ -1,0 +1,148 @@
+"""Pydantic schemas for the personal assistant API.
+
+All write schemas intentionally omit ``user_id``: the owner identity is
+resolved server-side from the trusted ``X-User-Id`` header (see
+``assistant.security``), never from the request payload.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Optional
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# Conversation sessions
+# ---------------------------------------------------------------------------
+
+class SessionCreate(BaseModel):
+    title: Optional[str] = None
+
+
+class SessionResponse(BaseModel):
+    id: str
+    user_id: str
+    title: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class MessageCreate(BaseModel):
+    role: str = Field(..., description="user | assistant | system")
+    content: str
+
+
+class MessageResponse(BaseModel):
+    id: str
+    session_id: str
+    role: str
+    content: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Personal tasks
+# ---------------------------------------------------------------------------
+
+class TaskCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(default="", max_length=4000)
+    due_at: Optional[datetime] = None
+    status: str = Field(default="pending", max_length=20)
+
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=4000)
+    due_at: Optional[datetime] = None
+    status: Optional[str] = Field(default=None, max_length=20)
+
+
+class TaskResponse(BaseModel):
+    id: str
+    user_id: str
+    title: str
+    description: str
+    due_at: Optional[datetime] = None
+    status: str
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Personal notes
+# ---------------------------------------------------------------------------
+
+class NoteCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    content: str = Field(default="", max_length=100000)
+
+
+class NoteUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    content: Optional[str] = Field(default=None, max_length=100000)
+
+
+class NoteResponse(BaseModel):
+    id: str
+    user_id: str
+    title: str
+    content: str
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Personal chat
+# ---------------------------------------------------------------------------
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    session_id: Optional[str] = None
+    mode: str = Field(default="personal", description="personal | developer")
+
+
+class ChatResponse(BaseModel):
+    message: str
+    session_id: str
+    mode: str
+    intent: str
+
+
+# ---------------------------------------------------------------------------
+# Tool execution
+# ---------------------------------------------------------------------------
+
+class ToolExecuteRequest(BaseModel):
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolExecuteResponse(BaseModel):
+    ok: bool
+    result: Any = None
+    approval_required: bool = False
+    approval_id: Optional[str] = None
+    error: Optional[str] = None
+    executed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
+# Health
+# ---------------------------------------------------------------------------
+
+class AssistantHealth(BaseModel):
+    status: str
+    mode: str = "personal-assistant"
+    database: str = "sqlite"

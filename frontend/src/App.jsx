@@ -8,10 +8,15 @@ import AgentTimeline from "./components/Agents/AgentTimeline";
 import TerminalPanel from "./components/console/TerminalPanel";
 import ProjectResultCard from "./components/project/ProjectResultCard";
 import VoiceButton from "./components/Input/VoiceButton";
+import ModeToggle from "./components/ModeToggle";
+import AssistantChat from "./components/AssistantChat";
+import TaskList from "./components/TaskList";
+import NoteList from "./components/NoteList";
 
 import useAgentRun from "./hooks/useAgentRun";
 import useBackendStatus from "./hooks/useBackendStatus";
 import useRecentProjects from "./hooks/useRecentProjects";
+import { useAssistant } from "./context/AssistantContext";
 import { RUN_PHASE } from "./hooks/useAgentRun";
 
 import "./styles/tokens.css";
@@ -80,6 +85,7 @@ export default function App() {
 
     const backend = useBackendStatus();
     const projects = useRecentProjects({ enabled: !settingsOpen });
+    const { isDeveloper } = useAssistant();
 
     const run = useAgentRun();
 
@@ -260,10 +266,13 @@ export default function App() {
                     consoleOpen={consoleOpen}
                 />
 
+                <div className="topbar-mode">
+                    <ModeToggle />
+                </div>
+
                 <div className="workspace-body">
-                    {/* ------------------------------------- */}
-                    {/* Greeting                                */}
-                    {/* ------------------------------------- */}
+                    {isDeveloper ? (
+                        <>
 
                     {idle && !project && !reply ? (
                         <section className="welcome">
@@ -363,6 +372,16 @@ export default function App() {
                             </ul>
                         </details>
                     ) : null}
+                        </>
+                    ) : (
+                        <div className="assistant-personal">
+                            <AssistantChat />
+                            <div className="assistant-side">
+                                <TaskList />
+                                <NoteList />
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* ------------------------------------- */}

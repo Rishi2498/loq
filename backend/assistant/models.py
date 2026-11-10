@@ -1,0 +1,106 @@
+"""SQLAlchemy ORM models for the personal assistant.
+
+Every model is user-scoped via ``user_id``. Personal assistant data is
+logically and physically separate from Developer Mode project memory
+(ChromaDB).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+
+from assistant.db import Base
+
+
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
+class ConversationSession(Base):
+    """A persistent personal conversation session."""
+
+    __tablename__ = "conversation_sessions"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    title = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    messages = relationship(
+        "ConversationMessage",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ConversationMessage.created_at",
+    )
+
+
+class ConversationMessage(Base):
+    """One message inside a conversation session."""
+
+    __tablename__ = "conversation_messages"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    session_id = Column(
+        String, ForeignKey("conversation_sessions.id"), nullable=False, index=True
+    )
+    role = Column(String, nullable=False)  # user | assistant | system
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    session = relationship("ConversationSession", back_populates="messages")
+
+
+class PersonalTask(Base):
+    """A personal task owned by a user."""
+
+    __tablename__ = "personal_tasks"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    title = Column(String, nullable=False)
+    description = Column(Text, default="")
+    due_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String, default="pending")  # pending | in_progress | done | cancelled
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class PersonalNote(Base):
+    """A personal note owned by a user."""
+
+    __tablename__ = "personal_notes"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    title = Column(String, nullable=False)
+    content = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class ToolExecution(Base):
+    """Audit record of a typed tool execution.
+
+    Kept in the assistant database (separate from Developer Mode memory)
+    for traceability and approval auditing.
+    """
+
+    __tablename__ = "tool_executions"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    tool_name = Column(String, index=True, nullable=False)
+    # Validated inputs, serialised as JSON text.
+    inputs = Column(Text, default="")
+    approval_required = Column(Integer, default=0)  # boolean
+    approval_status = Column(String, default="not_required")  # not_required | pending | approved | denied
+    result = Column(Text, default="")  # serialised result or error
+    error = Column(Text, default="")
+    executed_at = Column(DateTime(timezone=True), server_default=func.now())
+

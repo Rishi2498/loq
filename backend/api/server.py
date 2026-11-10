@@ -9,6 +9,8 @@ from api.routes import router
 from api.voice import router as voice_router
 from api.middleware import RequestLoggingMiddleware
 from api.exceptions import register_exception_handlers
+from api.assistant_routes import router as assistant_router
+from assistant.db import init_db
 from config.settings import settings
 
 
@@ -34,6 +36,9 @@ async def lifespan(app: FastAPI):
     print("=" * 60)
     print("LoqAI REST API Starting...")
     print("=" * 60)
+
+    # Create personal assistant tables (idempotent).
+    init_db()
 
     yield
 
@@ -75,6 +80,7 @@ app.include_router(
     prefix="/voice",
     tags=["Voice"],
 )
+app.include_router(assistant_router)
 app.add_middleware(RequestLoggingMiddleware)
 register_exception_handlers(app)
 # ---------------------------------------------------------

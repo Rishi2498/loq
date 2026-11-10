@@ -10,6 +10,8 @@ import { ProjectProvider } from "./context/ProjectContext";
 
 import { VoiceProvider } from "./context/VoiceContext";
 
+import { AssistantProvider } from "./context/AssistantContext";
+
 ReactDOM.createRoot(
 
 document.getElementById("root")
@@ -24,7 +26,11 @@ document.getElementById("root")
 
 <VoiceProvider>
 
+<AssistantProvider>
+
 <App/>
+
+</AssistantProvider>
 
 </VoiceProvider>
 
