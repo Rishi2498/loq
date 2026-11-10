@@ -118,6 +118,8 @@ class ChatResponse(BaseModel):
     session_id: str
     mode: str
     intent: str
+    memories_used: list[dict] = []
+    memory_proposals: list[dict] = []
 
 
 # ---------------------------------------------------------------------------
@@ -146,3 +148,73 @@ class AssistantHealth(BaseModel):
     status: str
     mode: str = "personal-assistant"
     database: str = "sqlite"
+
+
+# ---------------------------------------------------------------------------
+# Personal long-term memory
+# ---------------------------------------------------------------------------
+
+MEMORY_CATEGORIES = ("profile", "preferences", "projects", "goals", "instructions", "important_fact")
+
+
+class MemoryCreate(BaseModel):
+    category: str = Field(default="important_fact", description="profile | preferences | projects | goals | instructions | important_fact")
+    content: str = Field(..., min_length=1, max_length=10000)
+    source_reference: Optional[str] = Field(default=None, max_length=200)
+    importance_score: int = Field(default=5, ge=1, le=10)
+    confidence_score: int = Field(default=5, ge=1, le=10)
+
+
+class MemoryUpdate(BaseModel):
+    category: Optional[str] = Field(default=None, max_length=50)
+    content: Optional[str] = Field(default=None, min_length=1, max_length=10000)
+    source_reference: Optional[str] = Field(default=None, max_length=200)
+    importance_score: Optional[int] = Field(default=None, ge=1, le=10)
+    confidence_score: Optional[int] = Field(default=None, ge=1, le=10)
+    is_active: Optional[bool] = None
+
+
+class MemoryResponse(BaseModel):
+    id: str
+    user_id: str
+    category: str
+    content: str
+    source_reference: Optional[str] = None
+    importance_score: int
+    confidence_score: int
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    last_accessed_at: Optional[datetime] = None
+    is_active: bool
+    is_deleted: bool
+
+    model_config = {"from_attributes": True}
+
+
+class MemorySearchRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    category: Optional[str] = None
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class MemoryExtractionProposal(BaseModel):
+    category: str
+    content: str
+    source_reference: Optional[str] = None
+    importance_score: int = Field(ge=1, le=10)
+    confidence_score: int = Field(ge=1, le=10)
+    reason: Optional[str] = None
+
+
+class MemoryExtractionResponse(BaseModel):
+    proposals: list[MemoryExtractionProposal]
+
+
+class MemoryReviewRequest(BaseModel):
+    memory_id: Optional[str] = None
+    action: str = Field(..., description="accept | reject | edit")
+    content: Optional[str] = Field(default=None, max_length=10000)
+    category: Optional[str] = Field(default=None, max_length=50)
+    importance_score: Optional[int] = Field(default=None, ge=1, le=10)
+    confidence_score: Optional[int] = Field(default=None, ge=1, le=10)
+

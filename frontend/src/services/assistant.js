@@ -186,4 +186,71 @@ export async function approveTool(name) {
     return response.data;
 }
 
+// ---------------------------------------------------------------------------
+// Memories
+// ---------------------------------------------------------------------------
+
+export async function listMemories(category) {
+    const params = category ? { category } : {};
+    const response = await assistantApi.get(
+        "/memories", { params, headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function getMemory(memoryId) {
+    const response = await assistantApi.get(
+        `/memories/${memoryId}`, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function createMemory(memory) {
+    const response = await assistantApi.post(
+        "/memories", memory, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function updateMemory(memoryId, patch) {
+    const response = await assistantApi.patch(
+        `/memories/${memoryId}`, patch, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function deleteMemory(memoryId) {
+    const response = await assistantApi.delete(
+        `/memories/${memoryId}`, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function searchMemories(query, category) {
+    const response = await assistantApi.post(
+        "/memories/search",
+        { query, category },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function extractMemories(text) {
+    const response = await assistantApi.post(
+        "/memories/extract",
+        { query: text },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function reviewMemory(review) {
+    const response = await assistantApi.post(
+        "/memories/review",
+        review,
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
 export default assistantApi;

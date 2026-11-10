@@ -104,3 +104,29 @@ class ToolExecution(Base):
     error = Column(Text, default="")
     executed_at = Column(DateTime(timezone=True), server_default=func.now())
 
+
+class PersonalMemory(Base):
+    """A persistent personal long-term memory record owned by a user.
+
+    Kept in the assistant database (SQLite) and is logically and
+    physically separate from Developer Mode project memory (ChromaDB
+    ``project_memory`` collection). Every row is user-scoped via
+    ``user_id`` and every query filters by it.
+    """
+
+    __tablename__ = "personal_memories"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    category = Column(String, nullable=False, default="important_fact")
+    content = Column(Text, nullable=False)
+    source_reference = Column(String, nullable=True)  # conversation/message id where the memory came from
+    importance_score = Column(Integer, default=5)  # 1-10
+    confidence_score = Column(Integer, default=5)  # 1-10
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    last_accessed_at = Column(DateTime(timezone=True), nullable=True)
+    is_active = Column(Integer, default=1)  # boolean
+    is_deleted = Column(Integer, default=0)  # boolean soft-delete flag
+
+

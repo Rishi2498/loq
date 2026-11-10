@@ -141,3 +141,142 @@ def delete_note(db: Session, user_id: str, note_id: str) -> bool:
     db.commit()
     return True
 
+
+# ---------------------------------------------------------------------------
+# Personal long-term memory
+# ---------------------------------------------------------------------------
+
+VALID_MEMORY_CATEGORIES = {
+    "profile",
+    "preferences",
+    "projects",
+    "goals",
+    "instructions",
+    "important_fact",
+}
+
+
+def create_memory(db: Session, user_id: str, data) -> models.PersonalMemory:
+    category = data.category if data.category in VALID_MEMORY_CATEGORIES else "important_fact"
+    memory = models.PersonalMemory(
+        id=uuid4().hex,
+        user_id=user_id,
+        category=category,
+        content=getattr(data, "content", "") or "",
+        source_reference=getattr(data, "source_reference", None),
+        importance_score=getattr(data, "importance_score", 5),
+        confidence_score=getattr(data, "confidence_score", 5),
+    )
+    db.add(memory)
+    db.commit()
+    db.refresh(memory)
+    return memory
+
+
+def get_memory(db: Session, user_id: str, memory_id: str) -> Optional[models.PersonalMemory]:
+    return (
+        db.query(models.PersonalMemory)
+        .filter(
+            models.PersonalMemory.id == memory_id,
+            models.PersonalMemory.user_id == user_id,
+            models.PersonalMemory.is_deleted == 0,
+        )
+        .first()
+    )
+
+
+def list_memories(
+    db: Session,
+    user_id: str,
+    category: Optional[str] = None,
+    active_only: bool = True,
+    limit: int = 100,
+) -> list[models.PersonalMemory]:
+    query = db.query(models.PersonalMemory).filter(
+        models.PersonalMemory.user_id == user_id,
+        models.PersonalMemory.is_deleted == 0,
+    )
+    if active_only:
+        query = query.filter(models.PersonalMemory.is_active == 1)
+    if category:
+        query = query.filter(models.PersonalMemory.category == category)
+    return (
+        query.order_by(models.PersonalMemory.importance_score.desc(), models.PersonalMemory.updated_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+def update_memory(
+    db: Session, user_id: str, memory_id: str, data
+) -> Optional[models.PersonalMemory]:
+    memory = get_memory(db, user_id, memory_id)
+    if memory is None:
+        return None
+    if getattr(data, "category", None) is not None:
+        memory.category = data.category if data.category in VALID_MEMORY_CATEGORIES else memory.category
+    if getattr(data, "content", None) is not None:
+        memory.content = data.content
+    if getattr(data, "source_reference", None) is not None:
+        memory.source_reference = data.source_reference
+    if getattr(data, "importance_score", None) is not None:
+        memory.importance_score = data.importance_score
+    if getattr(data, "confidence_score", None) is not None:
+        memory.confidence_score = data.confidence_score
+    if getattr(data, "is_active", None) is not None:
+        memory.is_active = 1 if data.is_active else 0
+    memory.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(memory)
+    return memory
+
+
+def delete_memory(db: Session, user_id: str, memory_id: str) -> bool:
+    """Soft-delete a memory: mark is_deleted=1 and is_active=0."""
+    memory = get_memory(db, user_id, memory_id)
+    if memory is None:
+        return False
+    memory.is_deleted = 1
+    memory.is_active = 0
+    memory.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return True
+
+
+def search_memories(
+    db: Session,
+    user_id: str,
+    query: str,
+    category: Optional[str] = None,
+    limit: int = 10,
+) -> list[models.PersonalMemory]:
+    """Simple keyword-based search over memory content (owner-scoped).
+
+    Uses case-insensitive LIKE matching on content. Results are ranked
+    by importance score and recency, not semantic similarity.
+    """
+    like_pattern = f"%{query}%"
+    q = db.query(models.PersonalMemory).filter(
+        models.PersonalMemory.user_id == user_id,
+        models.PersonalMemory.is_deleted == 0,
+        models.PersonalMemory.is_active == 1,
+        models.PersonalMemory.content.ilike(like_pattern),
+    )
+    if category:
+        q = q.filter(models.PersonalMemory.category == category)
+    return q.order_by(
+        models.PersonalMemory.importance_score.desc(),
+        models.PersonalMemory.updated_at.desc(),
+    ).limit(limit).all()
+
+
+def record_memory_access(db: Session, user_id: str, memory_id: str) -> bool:
+    """Update last_accessed_at for a memory (owner-scoped)."""
+    memory = get_memory(db, user_id, memory_id)
+    if memory is None:
+        return False
+    memory.last_accessed_at = datetime.now(timezone.utc)
+    db.commit()
+    return True
+
+

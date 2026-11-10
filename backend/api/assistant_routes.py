@@ -18,13 +18,17 @@ from sqlalchemy.orm import Session
 from assistant import conversation as convo_crud
 from assistant import crud
 from assistant.db import get_db
-from assistant.models import ToolExecution
+from assistant.memory.extraction import MemoryExtractionService, contains_secret
+from assistant.memory.retrieval import MemoryRetrievalService
+from assistant.models import PersonalMemory, ToolExecution
 from assistant.orchestrator import AssistantOrchestrator
 from assistant.schemas import (
     ChatRequest, ChatResponse, TaskCreate, TaskResponse, TaskUpdate,
     NoteCreate, NoteResponse, NoteUpdate, SessionCreate, SessionResponse,
     MessageCreate, MessageResponse, ToolExecuteRequest, ToolExecuteResponse,
     AssistantHealth,
+    MemoryCreate, MemoryUpdate, MemoryResponse, MemorySearchRequest,
+    MemoryExtractionResponse, MemoryReviewRequest,
 )
 from assistant.security import current_user_id
 from assistant.tools import registry as tool_registry
@@ -145,6 +149,8 @@ def chat(
         session_id=result.get("session_id", ""),
         mode=result.get("mode", "personal"),
         intent=result.get("intent", "personal_chat"),
+        memories_used=result.get("memories_used", []),
+        memory_proposals=result.get("memory_proposals", []),
     )
 
 
@@ -329,3 +335,163 @@ def approve_tool(
         return {"approval_id": record.id, "status": "approved"}
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------------------
+# Personal long-term memory
+# ---------------------------------------------------------------------------
+
+_extractor = MemoryExtractionService()
+_retriever = MemoryRetrievalService()
+
+
+@router.get("/memories", response_model=list[MemoryResponse])
+def list_memories(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    category: Optional[str] = None,
+    limit: int = 100,
+) -> list[MemoryResponse]:
+    memories = crud.list_memories(
+        db, user_id, category=category, active_only=True, limit=limit
+    )
+    return [MemoryResponse.model_validate(m) for m in memories]
+
+
+@router.get("/memories/{memory_id}", response_model=MemoryResponse)
+def get_memory(
+    memory_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryResponse:
+    memory = crud.get_memory(db, user_id, memory_id)
+    if memory is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    crud.record_memory_access(db, user_id, memory_id)
+    return MemoryResponse.model_validate(memory)
+
+
+@router.post("/memories", response_model=MemoryResponse, status_code=status.HTTP_201_CREATED)
+def create_memory(
+    data: MemoryCreate,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryResponse:
+    # Secrets are never stored.
+    if contains_secret(data.content):
+        raise HTTPException(
+            status_code=400,
+            detail="Memory content contains a secret and cannot be stored.",
+        )
+    memory = crud.create_memory(db, user_id, data)
+    return MemoryResponse.model_validate(memory)
+
+
+@router.patch("/memories/{memory_id}", response_model=MemoryResponse)
+def update_memory(
+    memory_id: str = Path(...),
+    data: MemoryUpdate = ...,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryResponse:
+    memory = crud.update_memory(db, user_id, memory_id, data)
+    if memory is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return MemoryResponse.model_validate(memory)
+
+
+@router.delete("/memories/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_memory(
+    memory_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    ok = crud.delete_memory(db, user_id, memory_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return None
+
+
+@router.post("/memories/search", response_model=list[MemoryResponse])
+def search_memories(
+    data: MemorySearchRequest,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> list[MemoryResponse]:
+    memories = crud.search_memories(
+        db, user_id, data.query, category=data.category, limit=data.limit
+    )
+    return [MemoryResponse.model_validate(m) for m in memories]
+
+
+@router.post("/memories/extract", response_model=MemoryExtractionResponse)
+def extract_memories(
+    data: MemorySearchRequest,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryExtractionResponse:
+    """Propose memories from free-form text (user reviews before saving)."""
+    proposals = _extractor.extract(
+        user_id=user_id,
+        conversation_text=data.query,
+        db=db,
+    )
+    return MemoryExtractionResponse(proposals=proposals)
+
+
+@router.post("/memories/review", response_model=MemoryResponse)
+def review_memory(
+    data: MemoryReviewRequest,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryResponse:
+    """Accept, reject, or edit a memory proposal.
+
+    Proposals from ``/memories/extract`` are not stored automatically;
+    this endpoint persists accepted/edited proposals as new memories or
+    updates an existing memory when ``memory_id`` is provided.
+    """
+    if data.action not in ("accept", "reject", "edit"):
+        raise HTTPException(status_code=400, detail="Invalid action")
+
+    if data.action == "reject":
+        # Nothing to store; no memory is created.
+        raise HTTPException(status_code=404, detail="Memory proposal rejected")
+
+    if not data.content or not data.content.strip():
+        raise HTTPException(status_code=400, detail="Memory content is required.")
+
+    # If a memory_id is given and it exists (owner-scoped), update it.
+    if data.memory_id:
+        existing = crud.get_memory(db, user_id, data.memory_id)
+        if existing is not None:
+            update_data = type(
+                "MU",
+                (),
+                {
+                    "category": data.category,
+                    "content": data.content,
+                    "importance_score": data.importance_score,
+                    "confidence_score": data.confidence_score,
+                    "is_active": data.is_active,
+                },
+            )()
+            memory = crud.update_memory(db, user_id, data.memory_id, update_data)
+            if memory is None:
+                raise HTTPException(status_code=404, detail="Memory not found")
+            return MemoryResponse.model_validate(memory)
+
+    # Otherwise create a new memory.
+    create_data = type(
+        "MC",
+        (),
+        {
+            "category": data.category or "important_fact",
+            "content": data.content,
+            "importance_score": data.importance_score or 5,
+            "confidence_score": data.confidence_score or 5,
+        },
+    )()
+    memory = crud.create_memory(db, user_id, create_data)
+    return MemoryResponse.model_validate(memory)
+
