@@ -361,22 +361,26 @@ cd ../frontend && npm run build && npm run lint
 
 - `904f45e` Phase 0: repository audit and stabilisation
 - `9e25aa7` Phase 1: Personal Assistant Mode (chat, tasks, notes, tools)
+- `da77fb7` Phase 2A: Personal Long-Term Memory
 
 ### 10.2 Files changed / added
 
 **Backend (new):**
 - `backend/assistant/__init__.py`
 - `backend/assistant/db.py` — SQLAlchemy engine/session, SQLite at `backend/memory/assistant.sqlite`
-- `backend/assistant/models.py` — `ConversationSession`, `ConversationMessage`, `PersonalTask`, `PersonalNote`, `ToolExecution`
+- `backend/assistant/models.py` — `ConversationSession`, `ConversationMessage`, `PersonalTask`, `PersonalNote`, `ToolExecution`, `PersonalMemory`
 - `backend/assistant/schemas.py` — Pydantic API schemas
 - `backend/assistant/security.py` — Dev identity boundary (`X-User-Id` header → `dev-user` default; never from body)
 - `backend/assistant/conversation.py` — session + message CRUD (user-scoped)
-- `backend/assistant/crud.py` — task + note CRUD (user-scoped)
+- `backend/assistant/crud.py` — task + note + memory CRUD (user-scoped)
 - `backend/assistant/orchestrator.py` — `AssistantOrchestrator` (personal vs developer routing)
 - `backend/assistant/intent_router.py` — `AssistantIntentRouter` (reuses `FastIntentClassifier`)
 - `backend/assistant/modes/__init__.py`
-- `backend/assistant/modes/personal_mode.py` — LLMService conversation, never CollaborationEngine
+- `backend/assistant/modes/personal_mode.py` — LLMService conversation + memory retrieval/extraction, never CollaborationEngine
 - `backend/assistant/modes/developer_mode.py` — delegates to existing `ExecutionController`
+- `backend/assistant/memory/__init__.py` — memory package exports
+- `backend/assistant/memory/extraction.py` — LLM-based memory extraction (secret filtering, dedup, scoring)
+- `backend/assistant/memory/retrieval.py` — DB-backed memory retrieval (owner-scoped, relevance-limited)
 - `backend/assistant/tools/__init__.py` — registers all built-in tools
 - `backend/assistant/tools/registry.py` — `ToolRegistry` (typed schemas, approval gating, execution audit)
 - `backend/assistant/tools/task_tools.py` — task create/list/get/update/delete
@@ -385,7 +389,7 @@ cd ../frontend && npm run build && npm run lint
 
 **Backend (modified):**
 - `backend/api/server.py` — restricted CORS (`ALLOWED_ORIGINS`), mounted assistant router, init assistant tables in lifespan
-- `backend/api/assistant_routes.py` (new) — `/api/assistant/*` routes
+- `backend/api/assistant_routes.py` (new) — `/api/assistant/*` routes including `/api/assistant/memories/*`
 - `backend/config/settings.py` — added `ALLOWED_ORIGINS`, `ASSISTANT_DB_PATH`
 
 **Backend (new tests):**
@@ -394,6 +398,7 @@ cd ../frontend && npm run build && npm run lint
 - `backend/tests/test_assistant_tool_registry.py`
 - `backend/tests/test_assistant_orchestrator.py`
 - `backend/tests/test_assistant_routes.py`
+- `backend/tests/test_assistant_memory.py`
 
 **Git hygiene (Phase 0):**
 - `backend/.gitignore` — expanded (caches, dbs, logs, audio, zips, node_modules, `.env`)
@@ -440,6 +445,19 @@ cd ../frontend && npm run build && npm run lint
 | POST | `/api/assistant/tools/{name}/execute` | Execute typed tool (schema validation + approval gate) |
 | POST | `/api/assistant/tools/{name}/approve` | Approve a pending tool execution |
 
+**Personal long-term memory (`/api/assistant/memories*`):**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/assistant/memories` | List memories (owner-scoped, optional category filter) |
+| GET | `/api/assistant/memories/{id}` | Get one memory (owner-scoped) |
+| POST | `/api/assistant/memories` | Create a memory (secrets rejected) |
+| PATCH | `/api/assistant/memories/{id}` | Update a memory (owner-scoped) |
+| DELETE | `/api/assistant/memories/{id}` | Soft-delete a memory (owner-scoped) |
+| POST | `/api/assistant/memories/search` | Search memories by keyword (owner-scoped) |
+| POST | `/api/assistant/memories/extract` | Propose memories from text (LLM-based) |
+| POST | `/api/assistant/memories/review` | Accept/reject/edit a memory proposal |
+
 Developer Mode routes (`/api/generate`, `/api/generate-stream`, `/api/projects*`, `/api/voice*`) are unchanged.
 
 ### 10.4 Database schema (SQLite, `backend/memory/assistant.sqlite`)
@@ -449,6 +467,7 @@ conversation_sessions (id, user_id, title, created_at, updated_at)
 conversation_messages (id, session_id, role, content, created_at)
 personal_tasks (id, user_id, title, description, due_at, status, created_at, updated_at)
 personal_notes (id, user_id, title, content, created_at, updated_at)
+personal_memories (id, user_id, category, content, source_reference, importance_score, confidence_score, created_at, updated_at, last_accessed_at, is_active, is_deleted)
 tool_executions (id, user_id, tool_name, inputs, approval_required, approval_status, result, error, executed_at)
 ```
 
@@ -464,15 +483,16 @@ Each tool registers: `name`, `description`, `input_schema` (pydantic BaseModel),
 
 ### 10.7 Test results
 
-**New assistant tests (24):** all pass
+**New assistant tests (43):** all pass
 - `test_assistant_conversation.py` — session CRUD, message CRUD, ownership, table separation
 - `test_assistant_tasks_notes.py` — task + note CRUD, ownership, status filter, due dates
 - `test_assistant_tool_registry.py` — schema validation, approval gating, approved execution, invalid inputs, unknown tool, audit records, no shell tools
 - `test_assistant_orchestrator.py` — developer vs personal routing, forced mode override, CollaborationEngine never called for personal chat
 - `test_assistant_routes.py` — FastAPI TestClient: health, chat (mocked LLM), sessions, tasks, notes, tools execute/approve
+- `test_assistant_memory.py` — memory CRUD, ownership isolation, update/delete, duplicate detection, relevant/irrelevant retrieval, secret filtering, prompt-injection resistance, personal/developer isolation, FastAPI route tests (CRUD, search, extract, review)
 
 **Existing developer-mode regression:** no regression.
-- Full suite `pytest tests/ -q --ignore=tests/test_voice.py`: **427 passed, 8 failed, 2 skipped**
+- Full suite `pytest tests/ -q --ignore=tests/test_voice.py`: **446 passed, 8 failed, 2 skipped**
 - All 8 failures are pre-existing environment gaps, confirmed by running with Phase 0 changes stashed:
   - `test_voice_api::test_speech_to_text_endpoint_wired` — `faster_whisper` not installed
   - `test_voice.py` collection — `edge_tts` not installed
@@ -487,15 +507,15 @@ Each tool registers: `name`, `description`, `input_schema` (pydantic BaseModel),
 
 - No real authentication yet (dev identity boundary only; Phase 7).
 - Gmail/Calendar/Telegram/browser tools are stubs raising `NotImplementedError` (Phases 4-5).
-- Personal memory (facts/preferences) not yet implemented (Phase 2).
 - Tool approval is single-call; no persisted two-phase replay (Phase 3).
 - No scheduled reminders / n8n / daily briefings (Phase 6).
 - `langgraph` and `playwright` are in `requirements.txt` but not installed in this environment.
 - `test_voice.py` cannot be collected (missing `edge_tts`); `test_voice_api.py` STT test fails (missing `faster_whisper`). Both pre-existing.
+- Memory retrieval uses keyword matching (SQL ILIKE), not semantic vector search. ChromaDB is reserved for Developer Mode only.
 
-### 10.9 Remaining work (Phases 2-7)
+### 10.9 Remaining work (Phases 2B-7)
 
-- Phase 2: personal memory search/inspect/delete, retention rules, cross-user isolation tests.
+- Phase 2B: memory retention rules, memory export/import, advanced search.
 - Phase 3: wire tools into orchestrator, approval UI, two-phase execution replay.
 - Phase 4: Telegram (sender allowlisting), Gmail OAuth read-only + drafts (approval), Calendar read + create (approval), secure token storage + refresh.
 - Phase 5: voice integration with orchestrator, playback controls, interruption; recorded messages first.
