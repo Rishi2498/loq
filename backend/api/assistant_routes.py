@@ -303,15 +303,20 @@ def execute_tool(
     name: str = Path(...),
     data: ToolExecuteRequest = ...,
     approved: bool = False,
+    approval_id: Optional[str] = None,
     user_id: str = Depends(current_user_id),
 ) -> ToolExecuteResponse:
     """Execute a registered tool with strict input validation.
 
     ``approved`` is a query parameter set only by the approval endpoint
     (or a trusted client). It is never derived from the request body.
+    ``approval_id`` optionally identifies a specific pending approval to
+    consume; when omitted the most recent matching pending approval is
+    used.
     """
     result = tool_registry.execute(
-        user_id=user_id, name=name, arguments=data.arguments, approved=approved
+        user_id=user_id, name=name, arguments=data.arguments, approved=approved,
+        approval_id=approval_id,
     )
     return ToolExecuteResponse(**result)
 

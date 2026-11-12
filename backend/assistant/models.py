@@ -106,6 +106,7 @@ class ToolExecution(Base):
     approval_required = Column(Integer, default=0)  # boolean
     approval_status = Column(String, default="not_required")  # not_required | pending | approved | denied | expired
     approval_expires_at = Column(DateTime(timezone=True), nullable=True)  # when approval expires
+    execution_claimed_at = Column(DateTime(timezone=True), nullable=True)  # when approval was claimed for execution (single-use)
     result = Column(Text, default="")  # serialised result or error
     error = Column(Text, default="")
     executed_at = Column(DateTime(timezone=True), server_default=func.now())

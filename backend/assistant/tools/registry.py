@@ -16,15 +16,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import text
 
 from assistant import crud, models
 from assistant.db import get_db
 from assistant.security import current_user_id
+
+logger = logging.getLogger("LoqAI.Assistant.Tools")
 
 
 class ToolResult(dict):
@@ -132,22 +136,50 @@ class ToolRegistry:
         step_order: Optional[int] = None,
         depends_on: Optional[list[str]] = None,
         arguments_hash: Optional[str] = None,
+        approval_id: Optional[str] = None,
     ) -> ToolResult:
         """Execute ``name`` with validated ``arguments``.
 
         ``approved`` is set by the approval endpoint after the user has
         explicitly consented. It is never derived from the request body.
+
+        Approvals are single-use: the first ``execute`` call with
+        ``approved=true`` atomically claims the approval (transitioning
+        ``approval_status`` from ``'approved'`` to ``'consumed'``). Any
+        subsequent attempt to execute with the same approval is rejected.
         """
+        logger.debug(
+            "ToolRegistry.execute: entry user_id=%s tool=%s approved=%s "
+            "approval_id=%s arguments_hash=%s",
+            user_id,
+            name,
+            approved,
+            approval_id,
+            arguments_hash,
+        )
         tool = self.get(name)
+        logger.debug(
+            "ToolRegistry.execute: lookup tool=%s -> %s",
+            name,
+            "found" if tool is not None else "missing",
+        )
         if tool is None:
-            self._record(
-                user_id, name, arguments, None, "not_required", None,
-                error="unknown tool", session_id=session_id,
-                step_order=step_order, depends_on=depends_on,
+            logger.debug(
+                "ToolRegistry.execute: unknown tool=%s, returning error", name
             )
             return ToolResult(
-                ok=False, error=f"Unknown tool: {name}", approval_status="not_required",
+                ok=False,
+                error=f"Unknown tool: {name}",
+                approval_status="not_required",
             )
+        logger.debug(
+            "ToolRegistry.execute: permission validation tool=%s "
+            "permission=%s requires_approval=%s (ownership enforced via "
+            "user_id scoping in callables and audit records)",
+            name,
+            tool.permission,
+            tool.requires_approval,
+        )
 
         # 1. Validate inputs against the strict schema (when declared).
         validated = None
@@ -155,29 +187,56 @@ class ToolRegistry:
             try:
                 validated = tool.validate(arguments)
             except ValidationError as exc:
+                logger.debug(
+                    "ToolRegistry.execute: argument validation FAILED "
+                    "tool=%s error=%s",
+                    name,
+                    exc,
+                )
                 self._record(
-                    user_id, name, arguments, None, "not_required", None,
-                    error=str(exc), session_id=session_id,
-                    step_order=step_order, depends_on=depends_on,
+                    user_id,
+                    name,
+                    arguments,
+                    None,
+                    "not_required",
+                    None,
+                    error=str(exc),
+                    session_id=session_id,
+                    step_order=step_order,
+                    depends_on=depends_on,
                 )
                 return ToolResult(
-                    ok=False, error=f"Invalid inputs: {exc}", approval_status="not_required",
+                    ok=False,
+                    error=f"Invalid inputs: {exc}",
+                    approval_status="not_required",
                 )
         else:
             validated = type("V", (), {"model_dump": lambda self: arguments})()
 
-        # Compute arguments hash for approval invalidation.
         validated_dict = validated.model_dump() if validated is not None else arguments
+        logger.debug(
+            "ToolRegistry.execute: argument validation OK tool=%s "
+            "arguments=%s",
+            name,
+            validated_dict,
+        )
         computed_hash = hashlib.sha256(
             json.dumps(validated_dict, sort_keys=True, default=str).encode()
         ).hexdigest()
         if arguments_hash is not None and arguments_hash != computed_hash:
             # Arguments changed since approval: invalidate.
             self._record(
-                user_id, name, validated_dict, None, "denied", None,
+                user_id,
+                name,
+                validated_dict,
+                None,
+                "denied",
+                None,
                 error="Arguments changed since approval; approval invalidated.",
-                session_id=session_id, step_order=step_order,
-                depends_on=depends_on, arguments_hash=computed_hash,
+                session_id=session_id,
+                step_order=step_order,
+                depends_on=depends_on,
+                arguments_hash=computed_hash,
             )
             return ToolResult(
                 ok=False,
@@ -188,14 +247,27 @@ class ToolRegistry:
         # 2. Approval gating.
         if tool.requires_approval:
             if not approved:
+                logger.debug(
+                    "ToolRegistry.execute: permission validation DENIED "
+                    "tool=%s (approval required, not approved); recording "
+                    "pending approval",
+                    name,
+                )
                 approval_id = uuid.uuid4().hex
                 expires_at = datetime.now(timezone.utc) + timedelta(
                     minutes=DEFAULT_APPROVAL_EXPIRY_MINUTES
                 )
                 self._record(
-                    user_id, name, validated_dict, approval_id, "pending", None,
-                    session_id=session_id, step_order=step_order,
-                    depends_on=depends_on, arguments_hash=computed_hash,
+                    user_id,
+                    name,
+                    validated_dict,
+                    approval_id,
+                    "pending",
+                    None,
+                    session_id=session_id,
+                    step_order=step_order,
+                    depends_on=depends_on,
+                    arguments_hash=computed_hash,
                     approval_expires_at=expires_at,
                 )
                 return ToolResult(
@@ -207,72 +279,245 @@ class ToolRegistry:
                         f"Tool '{name}' requires explicit approval before execution."
                     ),
                 )
-            # approved=True: check that a valid approval exists,
-            # hasn't expired, and arguments match.
+            # approved=True: atomically claim the approval.
+            # If approval_id was not provided (e.g. called via the HTTP
+            # route which doesn't pass it), look up the most recent
+            # matching pending/approved record by user+tool+hash.
+            logger.debug(
+                "ToolRegistry.execute: permission validation PASSED "
+                "tool=%s (approved=True); claiming approval",
+                name,
+            )
+            if approval_id is None:
+                db = next(get_db())
+                try:
+                    record = (
+                        db.query(models.ToolExecution)
+                        .filter(
+                            models.ToolExecution.user_id == user_id,
+                            models.ToolExecution.tool_name == name,
+                            models.ToolExecution.approval_status.in_(
+                                ["pending", "approved"]
+                            ),
+                            models.ToolExecution.arguments_hash == computed_hash,
+                        )
+                        .order_by(models.ToolExecution.executed_at.desc())
+                        .first()
+                    )
+                    if record is None:
+                        # Distinguish "nothing to execute" from "this
+                        # exact call was already executed once" so the
+                        # caller gets an accurate single-use error.
+                        consumed = (
+                            db.query(models.ToolExecution)
+                            .filter(
+                                models.ToolExecution.user_id == user_id,
+                                models.ToolExecution.tool_name == name,
+                                models.ToolExecution.approval_status
+                                == "consumed",
+                                models.ToolExecution.arguments_hash
+                                == computed_hash,
+                            )
+                            .first()
+                        )
+                        if consumed is not None:
+                            return ToolResult(
+                                ok=False,
+                                error=(
+                                    f"Approval for tool '{name}' has "
+                                    f"already been consumed; each "
+                                    f"approval is single-use."
+                                ),
+                                approval_status="consumed",
+                            )
+                        return ToolResult(
+                            ok=False,
+                            error=f"No valid pending approval for tool '{name}'.",
+                            approval_status="not_required",
+                        )
+                    approval_id = record.id
+                finally:
+                    db.close()
+
+            # Atomically claim the approval. The UPDATE sets
+            # execution_claimed_at only if the record is still in
+            # 'approved' state and not yet claimed. SQLite guarantees
+            # this is atomic at the storage-engine level.
             db = next(get_db())
             try:
-                record = (
-                    db.query(models.ToolExecution)
-                    .filter(
-                        models.ToolExecution.user_id == user_id,
-                        models.ToolExecution.tool_name == name,
-                        models.ToolExecution.approval_status.in_(
-                            ["pending", "approved"]
-                        ),
-                        models.ToolExecution.arguments_hash == computed_hash,
-                    )
-                    .order_by(models.ToolExecution.executed_at.desc())
-                    .first()
+                now = datetime.now(timezone.utc)
+                result = db.execute(
+                    text(
+                        """
+                        UPDATE tool_executions
+                        SET execution_claimed_at = :now,
+                            approval_status = 'consumed'
+                        WHERE id = :id
+                          AND user_id = :user_id
+                          AND tool_name = :tool_name
+                          AND approval_status = 'approved'
+                          AND execution_claimed_at IS NULL
+                          AND arguments_hash = :arguments_hash
+                          AND (approval_expires_at IS NULL OR approval_expires_at > :now)
+                        """
+                    ),
+                    {
+                        "id": approval_id,
+                        "user_id": user_id,
+                        "tool_name": name,
+                        "arguments_hash": computed_hash,
+                        "now": now,
+                    },
                 )
-                if record is None:
+                db.commit()
+                rowcount = result.rowcount
+
+                if rowcount == 0:
+                    # Determine why the claim failed for a clear error message.
+                    record = (
+                        db.query(models.ToolExecution)
+                        .filter(
+                            models.ToolExecution.id == approval_id,
+                            models.ToolExecution.user_id == user_id,
+                        )
+                        .first()
+                    )
+                    if record is None:
+                        return ToolResult(
+                            ok=False,
+                            error=f"No such approval for tool '{name}'.",
+                            approval_status="not_required",
+                        )
+                    if record.execution_claimed_at is not None:
+                        return ToolResult(
+                            ok=False,
+                            error=(
+                                f"Approval for tool '{name}' has already been "
+                                f"consumed; each approval is single-use."
+                            ),
+                            approval_status="consumed",
+                        )
+                    if record.approval_status != "approved":
+                        return ToolResult(
+                            ok=False,
+                            error=(
+                                f"Approval for tool '{name}' is not in "
+                                f"'approved' state (current: "
+                                f"{record.approval_status})."
+                            ),
+                            approval_status=record.approval_status,
+                        )
+                    if (
+                        record.approval_expires_at is not None
+                        and _is_expired(record.approval_expires_at)
+                    ):
+                        record.approval_status = "expired"
+                        db.commit()
+                        return ToolResult(
+                            ok=False,
+                            error=f"Approval for tool '{name}' has expired.",
+                            approval_status="expired",
+                        )
+                    # Fallthrough: should not reach here.
                     return ToolResult(
                         ok=False,
-                        error=f"No valid pending approval for tool '{name}'.",
-                        approval_status="not_required",
+                        error=f"Cannot claim approval for tool '{name}'.",
+                        approval_status=record.approval_status,
                     )
-                if record.approval_status == "expired" or (
-                    record.approval_expires_at is not None
-                    and _is_expired(record.approval_expires_at)
-                ):
-                    record.approval_status = "expired"
-                    db.commit()
-                    return ToolResult(
-                        ok=False,
-                        error=f"Approval for tool '{name}' has expired.",
-                        approval_status="expired",
-                    )
-                # Mark as approved if it was still pending.
-                if record.approval_status == "pending":
-                    record.approval_status = "approved"
-                    db.commit()
+
+                # Claim succeeded. Mark status as consumed and execute.
+                # (approval_status and execution_claimed_at already set
+                #  in the UPDATE above)
+                db.commit()
             finally:
                 db.close()
 
-        # 3. Execute.
+        # 3. Execute. This block runs for every tool that passed the
+        # gating above: tools that do not require approval reach it
+        # directly; approval-required tools reach it only after the
+        # single-use approval claim succeeded.
+        logger.debug(
+            "ToolRegistry.execute: invoking callable tool=%s func=%r",
+            name,
+            tool.func,
+        )
         try:
             kwargs = validated_dict
             result = tool.func(user_id=user_id, **kwargs)
+            logger.debug(
+                "ToolRegistry.execute: callable returned tool=%s "
+                "result_type=%s",
+                name,
+                type(result).__name__,
+            )
             executed_at = datetime.now(timezone.utc)
+            # Approval status: "consumed" only if tool required approval
+            # and was explicitly approved. Otherwise "approved".
+            approval_status = (
+                "consumed" if tool.requires_approval else "approved"
+            )
+            logger.debug(
+                "ToolRegistry.execute: persisting audit record tool=%s "
+                "approval_status=%s",
+                name,
+                approval_status,
+            )
             self._record(
-                user_id, name, validated_dict, None, "approved", result,
-                executed_at=executed_at, session_id=session_id,
-                step_order=step_order, depends_on=depends_on,
+                user_id,
+                name,
+                validated_dict,
+                None,
+                approval_status,
+                result,
+                executed_at=executed_at,
+                session_id=session_id,
+                step_order=step_order,
+                depends_on=depends_on,
                 arguments_hash=computed_hash,
             )
+            logger.debug(
+                "ToolRegistry.execute: returning ok=True tool=%s", name
+            )
             return ToolResult(
-                ok=True, result=result, approval_status="approved",
+                ok=True,
+                result=result,
+                approval_status=approval_status,
                 executed_at=executed_at,
             )
         except Exception as exc:  # noqa: BLE001
+            logger.debug(
+                "ToolRegistry.execute: callable RAISED tool=%s "
+                "error_type=%s error=%s; recording denied and returning "
+                "error result (never silently returning None)",
+                name,
+                type(exc).__name__,
+                exc,
+            )
             executed_at = datetime.now(timezone.utc)
             self._record(
-                user_id, name, validated_dict, None, "denied", None,
-                error=str(exc), executed_at=executed_at,
-                session_id=session_id, step_order=step_order,
-                depends_on=depends_on, arguments_hash=computed_hash,
+                user_id,
+                name,
+                validated_dict,
+                None,
+                "denied",
+                None,
+                error=str(exc),
+                executed_at=executed_at,
+                session_id=session_id,
+                step_order=step_order,
+                depends_on=depends_on,
+                arguments_hash=computed_hash,
+            )
+            logger.debug(
+                "ToolRegistry.execute: returning ok=False tool=%s "
+                "error=%s",
+                name,
+                exc,
             )
             return ToolResult(
-                ok=False, error=str(exc), approval_status="denied",
+                ok=False,
+                error=str(exc),
+                approval_status="denied",
                 executed_at=executed_at,
             )
 

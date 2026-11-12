@@ -160,7 +160,8 @@ def test_execution_record_audited(fresh_db):
     )
     registry.register(tool)
 
-    registry.execute(user_id="user1", name="tracker", arguments={"value": 42})
+    result = registry.execute(user_id="user1", name="tracker", arguments={"value": 42})
+    assert result is not None
 
     db = next(get_db())
     try:
@@ -174,6 +175,155 @@ def test_execution_record_audited(fresh_db):
         assert records[0].error == ""
     finally:
         db.close()
+
+
+def test_execute_returns_callable_actual_result(fresh_db):
+    """Regression: the callable's return value must flow back out of
+    ``execute`` — it must never be dropped (previously ``execute``
+    returned ``None`` for tools that do not require approval)."""
+    registry.register(
+        Tool(
+            name="tracker",
+            description="Track a value.",
+            input_schema=None,
+            func=lambda *, user_id, value: {"value": value},
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    result = registry.execute(
+        user_id="user1", name="tracker", arguments={"value": 42}
+    )
+    assert result is not None
+    assert result.ok is True
+    assert result.result == {"value": 42}
+
+
+def test_callable_is_actually_invoked(fresh_db):
+    """Regression: the registered callable must really run."""
+    calls: list[dict] = []
+
+    def spy(*, user_id, value):
+        calls.append({"user_id": user_id, "value": value})
+        return {"value": value}
+
+    registry.register(
+        Tool(
+            name="spy",
+            description="Record that it was called.",
+            input_schema=None,
+            func=spy,
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    registry.execute(user_id="user1", name="spy", arguments={"value": 7})
+    assert calls == [{"user_id": "user1", "value": 7}]
+
+
+def test_callable_exception_recorded_and_returned(fresh_db):
+    """A raising callable must never produce a silent ``None``: the
+    exception is recorded in the audit trail and returned as an error
+    result per the established API contract."""
+
+    def boom(*, user_id, value):
+        raise RuntimeError("kaboom")
+
+    registry.register(
+        Tool(
+            name="boom",
+            description="Always raises.",
+            input_schema=None,
+            func=boom,
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    result = registry.execute(
+        user_id="user1", name="boom", arguments={"value": 1}
+    )
+    assert result is not None
+    assert result.ok is False
+    assert "kaboom" in result.error
+
+    db = next(get_db())
+    try:
+        records = (
+            db.query(models.ToolExecution)
+            .filter_by(user_id="user1", tool_name="boom")
+            .all()
+        )
+        assert len(records) == 1
+        assert records[0].approval_status == "denied"
+        assert "kaboom" in records[0].error
+    finally:
+        db.close()
+
+
+def test_permission_does_not_bypass_approval(fresh_db):
+    """A declared permission must not allow an approval-required tool to
+    execute without explicit approval."""
+
+    def destructive(*, user_id, value):
+        return {"value": value}
+
+    registry.register(
+        Tool(
+            name="destructive",
+            description="Needs approval.",
+            input_schema=None,
+            func=destructive,
+            requires_approval=True,
+            permission="assistant:tasks:write",
+        )
+    )
+
+    result = registry.execute(
+        user_id="user1", name="destructive", arguments={"value": 1}
+    )
+    assert result.ok is False
+    assert result.approval_required is True
+    assert result.approval_status == "pending"
+    assert result.approval_id is not None
+
+
+def test_approved_true_without_approval_record_is_rejected(fresh_db):
+    """``approved=True`` alone must not bypass approval: without a valid
+    pending/approved record the execution is rejected."""
+    _register_sample_tool(fresh_db, requires_approval=True)
+
+    result = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hi"},
+        approved=True,
+    )
+    assert result.ok is False
+    assert "No valid pending approval" in result.error
+
+
+def test_approval_is_single_use(fresh_db):
+    """Each approval may be consumed exactly once."""
+    _register_sample_tool(fresh_db, requires_approval=True)
+
+    pending = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hello"}
+    )
+    registry.approve(pending.approval_id, "user1")
+
+    first = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hello"},
+        approved=True,
+    )
+    assert first.ok is True
+
+    second = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hello"},
+        approved=True,
+    )
+    assert second.ok is False
+    assert "already been consumed" in second.error
 
 
 def test_no_shell_tool_registered(fresh_db):

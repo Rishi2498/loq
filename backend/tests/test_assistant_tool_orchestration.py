@@ -413,8 +413,11 @@ def test_expired_approval(fresh_db, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         approval_id = body["pending_approvals"][0]["id"]
-        # Capture the arguments used in the pending approval.
         pending_args = body["pending_approvals"][0]["arguments"]
+
+        # Approve first.
+        r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
+        assert r2.status_code == 200
 
         # Manually expire the approval in the database.
         from assistant.db import get_db
@@ -576,11 +579,11 @@ def test_dependent_step_failure(fresh_db, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# 15. Duplicate execution protection
+# 15. Duplicate execution protection (single-use approval)
 # ---------------------------------------------------------------------------
 
 def test_duplicate_execution_protection(fresh_db, monkeypatch):
-    """Executing the same approved call twice works (creates two tasks)."""
+    """Executing the same approved call twice: first succeeds, second rejected."""
     with _make_client(fresh_db, monkeypatch, PLAN_CREATE_TASK) as client:
         r = client.post("/api/assistant/execute", json={"message": "Create a task"}, headers=H)
         assert r.status_code == 200
@@ -592,7 +595,7 @@ def test_duplicate_execution_protection(fresh_db, monkeypatch):
         r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
         assert r2.status_code == 200
 
-        # Execute once with same arguments.
+        # Execute once with same arguments - succeeds.
         r3 = client.post(
             "/api/assistant/tools/task_create/execute",
             json={"name": "task_create", "arguments": pending_args},
@@ -602,7 +605,7 @@ def test_duplicate_execution_protection(fresh_db, monkeypatch):
         assert r3.status_code == 200
         assert r3.json()["ok"] is True
 
-        # Execute again with same approval - works (creates another task).
+        # Execute again with same approval - rejected (single-use).
         r4 = client.post(
             "/api/assistant/tools/task_create/execute",
             json={"name": "task_create", "arguments": pending_args},
@@ -610,6 +613,147 @@ def test_duplicate_execution_protection(fresh_db, monkeypatch):
             headers=H,
         )
         assert r4.status_code == 200
+        assert r4.json()["ok"] is False
+        assert "consumed" in r4.json()["error"].lower()
+
+
+# ---------------------------------------------------------------------------
+# 15b. Concurrent execution protection
+# ---------------------------------------------------------------------------
+
+def test_concurrent_execution_protection(fresh_db, monkeypatch):
+    """Two concurrent execution requests for the same approval: exactly one succeeds."""
+    import threading
+
+    with _make_client(fresh_db, monkeypatch, PLAN_CREATE_TASK) as client:
+        r = client.post("/api/assistant/execute", json={"message": "Create a task"}, headers=H)
+        assert r.status_code == 200
+        body = r.json()
+        approval_id = body["pending_approvals"][0]["id"]
+        pending_args = body["pending_approvals"][0]["arguments"]
+
+        # Approve.
+        r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
+        assert r2.status_code == 200
+
+        results = {}
+        errors = {}
+
+        def execute_request(thread_id):
+            try:
+                resp = client.post(
+                    "/api/assistant/tools/task_create/execute",
+                    json={"name": "task_create", "arguments": pending_args},
+                    params={"approved": "true"},
+                    headers=H,
+                )
+                results[thread_id] = resp.json()
+            except Exception as exc:  # noqa: BLE001
+                errors[thread_id] = str(exc)
+
+        t1 = threading.Thread(target=execute_request, args=(1,))
+        t2 = threading.Thread(target=execute_request, args=(2,))
+        t1.start()
+        t2.start()
+        t1.join()
+        t2.join()
+
+        # Exactly one should succeed.
+        successes = [r for r in results.values() if r.get("ok") is True]
+        failures = [r for r in results.values() if r.get("ok") is False]
+        assert len(successes) == 1, f"Expected exactly 1 success, got {len(successes)}: {results}"
+        assert len(failures) == 1, f"Expected exactly 1 failure, got {len(failures)}: {results}"
+        assert "consumed" in failures[0].get("error", "").lower()
+
+
+# ---------------------------------------------------------------------------
+# 15c. Failure after approval consumption
+# ---------------------------------------------------------------------------
+
+def test_failure_after_approval_consumption(fresh_db, monkeypatch):
+    """After an approval is consumed, a different action needs its own approval."""
+    with _make_client(fresh_db, monkeypatch, PLAN_CREATE_TASK) as client:
+        r = client.post("/api/assistant/execute", json={"message": "Create a task"}, headers=H)
+        assert r.status_code == 200
+        body = r.json()
+        approval_id = body["pending_approvals"][0]["id"]
+        pending_args = body["pending_approvals"][0]["arguments"]
+
+        # Approve.
+        r2 = client.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
+        assert r2.status_code == 200
+
+        # Consume the approval.
+        r3 = client.post(
+            "/api/assistant/tools/task_create/execute",
+            json={"name": "task_create", "arguments": pending_args},
+            params={"approved": "true"},
+            headers=H,
+        )
+        assert r3.status_code == 200
+        assert r3.json()["ok"] is True
+
+        # Try a different action with the same consumed approval - rejected.
+        r4 = client.post(
+            "/api/assistant/tools/task_create/execute",
+            json={"name": "task_create", "arguments": {"title": "Different task"}},
+            params={"approved": "true"},
+            headers=H,
+        )
+        assert r4.status_code == 200
+        assert r4.json()["ok"] is False
+
+        # But a fresh approval for the different action works.
+        r5 = client.post(
+            "/api/assistant/execute",
+            json={"message": "Create another task"},
+            headers=H,
+        )
+        assert r5.status_code == 200
+        body5 = r5.json()
+        assert body5["requires_approval"] is True
+        new_approval_id = body5["pending_approvals"][0]["id"]
+        new_pending_args = body5["pending_approvals"][0]["arguments"]
+        r6 = client.post(f"/api/assistant/approvals/{new_approval_id}/approve", headers=H)
+        assert r6.status_code == 200
+
+        r7 = client.post(
+            "/api/assistant/tools/task_create/execute",
+            json={"name": "task_create", "arguments": new_pending_args},
+            params={"approved": "true", "approval_id": new_approval_id},
+            headers=H,
+        )
+        assert r7.status_code == 200
+        assert r7.json()["ok"] is True
+
+
+# ---------------------------------------------------------------------------
+# 15d. Cross-user execution rejection
+# ---------------------------------------------------------------------------
+
+def test_cross_user_execution_rejection(fresh_db, monkeypatch):
+    """User2 cannot execute user1's approved action."""
+    with _make_client(fresh_db, monkeypatch, PLAN_CREATE_TASK) as client1:
+        r1 = client1.post("/api/assistant/execute", json={"message": "Create a task"}, headers=H)
+        assert r1.status_code == 200
+        body1 = r1.json()
+        approval_id = body1["pending_approvals"][0]["id"]
+        pending_args = body1["pending_approvals"][0]["arguments"]
+
+        # User1 approves.
+        r2 = client1.post(f"/api/assistant/approvals/{approval_id}/approve", headers=H)
+        assert r2.status_code == 200
+
+        # User2 tries to execute user1's approval - rejected.
+        with _make_client(fresh_db, monkeypatch, PLAN_CREATE_TASK) as client2:
+            r3 = client2.post(
+                "/api/assistant/tools/task_create/execute",
+                json={"name": "task_create", "arguments": pending_args},
+                params={"approved": "true", "approval_id": approval_id},
+                headers=H2,
+            )
+            assert r3.status_code == 200
+            assert r3.json()["ok"] is False
 
 
 # ---------------------------------------------------------------------------
