@@ -15,6 +15,14 @@ VOICE_SERVICE = os.environ.get(
     "http://127.0.0.1:8001/tts",
 )
 
+# Speech uploads are short microphone clips. 10 MB comfortably covers
+# minutes of compressed browser audio while bounding memory use.
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+# MediaRecorder emits audio/* blobs (webm/ogg/wav...); everything else
+# is rejected before it reaches the transcriber.
+AUDIO_MIME_PREFIX = "audio/"
+
 # Lazily initialized on first request so importing this module never
 # loads the Whisper model (previously ~seconds at server startup).
 _stt = None
@@ -60,23 +68,71 @@ def voice_health():
 
 @router.post("/speech-to-text")
 async def speech_to_text(audio: UploadFile = File(...)):
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
-        tmp.write(await audio.read())
-        temp_path = tmp.name
+    content_type = audio.content_type or ""
 
-    try:
-        # Blocking transcription runs in a worker thread so the
-        # FastAPI event loop stays responsive.
-        text = await asyncio.to_thread(
-            get_stt().transcribe,
-            temp_path,
+    if not content_type.startswith(AUDIO_MIME_PREFIX):
+        raise HTTPException(
+            status_code=415,
+            detail=(
+                "Unsupported file type: expected an audio upload "
+                f"({AUDIO_MIME_PREFIX}*), got "
+                f"'{content_type or 'unknown'}'."
+            ),
         )
+
+    # Stream to disk with a hard size cap so an oversized upload can
+    # never exhaust memory. Raw audio bytes are never logged.
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=".wav"
+        ) as tmp:
+            temp_path = tmp.name
+            size = 0
+            while True:
+                chunk = await audio.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_AUDIO_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=(
+                            "Audio upload too large "
+                            f"(limit {MAX_AUDIO_BYTES // (1024 * 1024)} MB)."
+                        ),
+                    )
+                tmp.write(chunk)
+
+        if size == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Empty audio upload: nothing to transcribe.",
+            )
+
+        try:
+            # Blocking transcription runs in a worker thread so the
+            # FastAPI event loop stays responsive.
+            text = await asyncio.to_thread(
+                get_stt().transcribe,
+                temp_path,
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            # Never leak audio bytes or provider internals; the message
+            # describes the failure class only.
+            raise HTTPException(
+                status_code=502,
+                detail="Speech transcription failed. Please try again.",
+            ) from exc
+
         return {
             "text": text
         }
 
     finally:
-        if os.path.exists(temp_path):
+        if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
 
 

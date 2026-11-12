@@ -24,14 +24,11 @@ export async function speechToText(audioBlob) {
 
     form.append("audio", audioBlob, "voice.webm");
 
+    // No explicit Content-Type here: the browser sets
+    // multipart/form-data with the correct boundary for FormData.
     const response = await api.post(
         backendUrl("/voice/speech-to-text"),
-        form,
-        {
-            headers: {
-                "Content-Type": "multipart/form-data"
-            }
-        }
+        form
     );
 
     return response.data;
