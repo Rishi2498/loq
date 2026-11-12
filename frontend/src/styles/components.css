@@ -1633,6 +1633,52 @@
   white-space: nowrap;
 }
 
+/* ---- Spoken responses (TTS) ---- */
+
+.assistant-voice-toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+}
+
+.assistant-voice-toggle--on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.message-voice-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-1);
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.message-voice-control:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.message-voice-control--playing {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* ============================================================
    Personal assistant tasks & notes
    ============================================================ */

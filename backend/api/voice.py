@@ -19,6 +19,10 @@ VOICE_SERVICE = os.environ.get(
 # minutes of compressed browser audio while bounding memory use.
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
+# Assistant replies are spoken one at a time; 2000 chars (~2-3 minutes
+# of audio) bounds synthesis time on the CPU XTTS service.
+MAX_TTS_CHARS = 2000
+
 # MediaRecorder emits audio/* blobs (webm/ogg/wav...); everything else
 # is rejected before it reaches the transcriber.
 AUDIO_MIME_PREFIX = "audio/"
@@ -146,6 +150,18 @@ def text_to_speech(data: dict):
             detail="Missing 'text' for speech synthesis.",
         )
 
+    # Assistant replies are short; a hard cap bounds synthesis time on
+    # the CPU XTTS service. Client-sent voice/model options are never
+    # forwarded — only ``text`` reaches the voice service.
+    if len(text) > MAX_TTS_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Text too long for speech synthesis "
+                f"(limit {MAX_TTS_CHARS} characters)."
+            ),
+        )
+
     # (connect timeout, read timeout): first synthesis after a cold
     # start legitimately takes minutes (model load + CPU inference),
     # so the read budget is generous. Only genuine failures 502.
@@ -185,16 +201,13 @@ def text_to_speech(data: dict):
             if exc.response is not None
             else "unknown"
         )
-        body = ""
-        try:
-            body = (exc.response.text or "")[:500]
-        except Exception:
-            pass
+        # The upstream body can contain internals (paths, model errors);
+        # only the status code is surfaced to clients.
         raise HTTPException(
             status_code=502,
             detail=(
                 "Voice synthesis service returned "
-                f"HTTP {status}: {body}"
+                f"HTTP {status}."
             ),
         )
 

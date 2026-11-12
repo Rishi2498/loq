@@ -1,7 +1,76 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Send, MessageCircle, Loader2, Mic, Square, X } from "lucide-react";
+import {
+    Send,
+    MessageCircle,
+    Loader2,
+    Mic,
+    Square,
+    X,
+    Volume2,
+    VolumeX,
+    Play,
+    AlertCircle,
+} from "lucide-react";
 import { chat } from "../services/assistant";
 import useVoiceRecorder from "../hooks/useVoiceRecorder";
+import useVoiceResponses from "../hooks/useVoiceResponses";
+
+function VoiceControl({ message, voice }) {
+    const item = voice.items[message.id] || { status: "idle" };
+    const text = message.content;
+
+    if (item.status === "loading") {
+        return (
+            <button
+                type="button"
+                className="message-voice-control"
+                disabled
+                aria-label="Generating speech"
+                title="Generating speech…"
+            >
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            </button>
+        );
+    }
+
+    if (item.status === "playing") {
+        return (
+            <button
+                type="button"
+                className="message-voice-control message-voice-control--playing"
+                onClick={voice.stop}
+                aria-label="Stop playback"
+                title="Stop playback"
+            >
+                <Square size={14} aria-hidden="true" />
+            </button>
+        );
+    }
+
+    return (
+        <button
+            type="button"
+            className="message-voice-control"
+            onClick={() =>
+                item.status === "error"
+                    ? voice.retry(message.id, text)
+                    : voice.play(message.id, text)
+            }
+            aria-label={
+                item.status === "error"
+                    ? "Retry speech playback"
+                    : "Play this response as speech"
+            }
+            title={item.error || "Play this response as speech"}
+        >
+            {item.status === "error" ? (
+                <AlertCircle size={14} aria-hidden="true" />
+            ) : (
+                <Play size={14} aria-hidden="true" />
+            )}
+        </button>
+    );
+}
 
 export default function AssistantChat({ sessionId }) {
     const [input, setInput] = useState("");
@@ -10,13 +79,30 @@ export default function AssistantChat({ sessionId }) {
     const [error, setError] = useState(null);
     const scrollRef = useRef(null);
 
-    const voice = useVoiceRecorder({ onTranscript: (text) => setInput(text) });
+    const voiceRecorder = useVoiceRecorder({
+        onTranscript: (text) => setInput(text),
+    });
+    const voice = useVoiceResponses();
+    const voiceEnabledRef = useRef(voice.enabled);
+    voiceEnabledRef.current = voice.enabled;
 
     useEffect(() => {
         if (scrollRef.current) {
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
     }, [messages]);
+
+    // New assistant replies: text first, spoken only when the user had
+    // voice responses enabled at send time. Old messages are never
+    // spoken, and enabling the toggle never speaks history.
+    useEffect(() => {
+        if (!voice.enabled || messages.length === 0) return;
+        const last = messages[messages.length - 1];
+        if (last.role !== "assistant" || !last.speakOnArrival) return;
+        if (voice.items[last.id]) return; // already spoken or attempted
+        voice.play(last.id, last.content);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [messages, voice.enabled]);
 
     const handleSubmit = useCallback(
         async (event) => {
@@ -36,6 +122,9 @@ export default function AssistantChat({ sessionId }) {
                     role: "assistant",
                     content: reply.message,
                     id: Date.now() + 1,
+                    // Only replies that arrive while spoken responses are
+                    // enabled get synthesized automatically.
+                    speakOnArrival: voiceEnabledRef.current,
                 };
                 setMessages((prev) => [...prev, assistantMessage]);
             } catch (err) {
@@ -43,16 +132,17 @@ export default function AssistantChat({ sessionId }) {
                     err.message ||
                         "Could not reach the assistant. Is the backend running?"
                 );
+            } finally {
                 setLoading(false);
             }
         },
         [input, loading, sessionId]
     );
 
-    const recording = voice.state === "recording";
-    const micBusy = ["requesting", "processing"].includes(voice.state);
+    const recording = voiceRecorder.state === "recording";
+    const micBusy = ["requesting", "processing"].includes(voiceRecorder.state);
     const micLabel = micBusy
-        ? voice.state === "requesting"
+        ? voiceRecorder.state === "requesting"
             ? "Waiting for microphone permission…"
             : "Transcribing your voice…"
         : recording
@@ -64,6 +154,28 @@ export default function AssistantChat({ sessionId }) {
             <div className="assistant-chat-header">
                 <MessageCircle size={18} aria-hidden="true" />
                 <h3 className="assistant-chat-title">Personal Assistant</h3>
+                <button
+                    type="button"
+                    className={`assistant-voice-toggle ${voice.enabled ? "assistant-voice-toggle--on" : ""}`}
+                    onClick={() => voice.setEnabled(!voice.enabled)}
+                    aria-pressed={voice.enabled}
+                    aria-label={
+                        voice.enabled
+                            ? "Disable spoken responses"
+                            : "Enable spoken responses"
+                    }
+                    title={
+                        voice.enabled
+                            ? "Spoken responses are on — new replies will be spoken"
+                            : "Spoken responses are off — click to hear new replies"
+                    }
+                >
+                    {voice.enabled ? (
+                        <Volume2 size={16} aria-hidden="true" />
+                    ) : (
+                        <VolumeX size={16} aria-hidden="true" />
+                    )}
+                </button>
             </div>
 
             <div className="assistant-chat-messages" ref={scrollRef}>
@@ -84,6 +196,9 @@ export default function AssistantChat({ sessionId }) {
                         className={`message ${m.role === "user" ? "message--user" : "message--assistant"}`}
                     >
                         <div className="message-bubble">{m.content}</div>
+                        {m.role === "assistant" && (
+                            <VoiceControl message={m} voice={voice} />
+                        )}
                     </div>
                 ))}
                 {loading && (
@@ -96,13 +211,13 @@ export default function AssistantChat({ sessionId }) {
                 )}
             </div>
 
-            {voice.error && (
+            {voiceRecorder.error && (
                 <div className="notice notice--error assistant-voice-error" role="alert">
-                    <span>{voice.error}</span>
+                    <span>{voiceRecorder.error}</span>
                     <button
                         type="button"
                         className="assistant-voice-retry"
-                        onClick={voice.clearError}
+                        onClick={voiceRecorder.clearError}
                     >
                         Dismiss
                     </button>
@@ -110,7 +225,7 @@ export default function AssistantChat({ sessionId }) {
             )}
 
             <form className="assistant-composer" onSubmit={handleSubmit}>
-                {voice.state === "processing" ? (
+                {voiceRecorder.state === "processing" ? (
                     <span className="assistant-voice-status" aria-live="polite">
                         <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                         Transcribing…
@@ -118,7 +233,7 @@ export default function AssistantChat({ sessionId }) {
                 ) : recording ? (
                     <span className="assistant-voice-status assistant-voice-status--recording" aria-live="polite">
                         <span className="assistant-voice-dot" aria-hidden="true" />
-                        Recording {voice.elapsed}s
+                        Recording {voiceRecorder.elapsed}s
                     </span>
                 ) : null}
                 <input
@@ -133,13 +248,13 @@ export default function AssistantChat({ sessionId }) {
                     onChange={(e) => setInput(e.target.value)}
                     disabled={loading}
                 />
-                {voice.supported && (
+                {voiceRecorder.supported && (
                     <>
                         {recording && (
                             <button
                                 type="button"
                                 className="composer-cancel"
-                                onClick={voice.cancel}
+                                onClick={voiceRecorder.cancel}
                                 aria-label="Cancel recording"
                                 title="Cancel recording"
                             >
@@ -152,7 +267,11 @@ export default function AssistantChat({ sessionId }) {
                             disabled={micBusy || loading}
                             aria-label={micLabel}
                             title={micLabel}
-                            onClick={() => (recording ? voice.stop() : voice.start())}
+                            onClick={() =>
+                                recording
+                                    ? voiceRecorder.stop()
+                                    : voiceRecorder.start()
+                            }
                         >
                             {micBusy ? (
                                 <Loader2 size={16} className="animate-spin" aria-hidden="true" />
