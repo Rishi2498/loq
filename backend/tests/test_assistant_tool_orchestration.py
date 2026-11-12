@@ -49,6 +49,11 @@ def fresh_db(monkeypatch):
     db_module._engine = None
     db_module._SessionLocal = None
     monkeypatch.setattr(db_module.settings, "ASSISTANT_DB_PATH", path)
+    # Permission model: both test identities hold the full owner set so
+    # permission enforcement does not shadow the scenarios under test.
+    monkeypatch.setattr(
+        db_module.settings, "ASSISTANT_OWNER_IDS", "dev-user,user1,user2"
+    )
     init_db()
     yield path
     try:
@@ -262,6 +267,35 @@ def test_invalid_tool_name(fresh_db, monkeypatch):
         body = r.json()
         assert body["execution"]["step_results"][0]["ok"] is False
         assert "Unknown tool" in body["execution"]["step_results"][0]["error"]
+
+
+def test_orchestrated_execution_cannot_bypass_permission(fresh_db, monkeypatch):
+    """A plan step for a tool whose permission the user does not hold
+    fails in the registry even when it arrives via the orchestrator."""
+    no_grant_plan = _plan_from_json(json.dumps({
+        "intent": "permission_denied",
+        "explanation": "Create a task.",
+        "steps": [
+            {
+                "step": 1,
+                "tool": "task_create",
+                "description": "Create a task",
+                "arguments": {"title": "Hello"},
+                "requires_approval": False,
+                "depends_on": [],
+            },
+        ],
+        "clarification_needed": False,
+    }))
+    # user1 is no longer an owner and holds no grants: denied by default.
+    monkeypatch.setattr(db_module.settings, "ASSISTANT_OWNER_IDS", "dev-user")
+    with _make_client(fresh_db, monkeypatch, no_grant_plan) as client:
+        r = client.post("/api/assistant/execute", json={"message": "Create a task"}, headers=H)
+        assert r.status_code == 200
+        body = r.json()
+        step = body["execution"]["step_results"][0]
+        assert step["ok"] is False
+        assert "Permission denied" in step["error"]
 
 
 # ---------------------------------------------------------------------------

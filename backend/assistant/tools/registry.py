@@ -26,7 +26,8 @@ from sqlalchemy import text
 
 from assistant import crud, models
 from assistant.db import get_db
-from assistant.security import current_user_id
+from assistant.memory.extraction import redact_secret_text
+from assistant.security import has_permission, redact_sensitive
 
 logger = logging.getLogger("LoqAI.Assistant.Tools")
 
@@ -172,6 +173,39 @@ class ToolRegistry:
                 error=f"Unknown tool: {name}",
                 approval_status="not_required",
             )
+
+        # 0. Runtime permission enforcement. Checked before validation
+        # and approval gating so neither planner output nor an approval
+        # can grant a permission the user does not hold.
+        if not has_permission(user_id, tool.permission):
+            logger.debug(
+                "ToolRegistry.execute: permission DENIED user=%s tool=%s "
+                "permission=%s",
+                user_id,
+                name,
+                tool.permission,
+            )
+            error = (
+                f"Permission denied for tool '{name}' "
+                f"(requires '{tool.permission}')."
+            )
+            self._record(
+                user_id,
+                name,
+                arguments,
+                None,
+                "denied",
+                None,
+                error=error,
+                session_id=session_id,
+                step_order=step_order,
+                depends_on=depends_on,
+            )
+            return ToolResult(
+                ok=False,
+                error=error,
+                approval_status="denied",
+            )
         logger.debug(
             "ToolRegistry.execute: permission validation tool=%s "
             "permission=%s requires_approval=%s (ownership enforced via "
@@ -218,7 +252,7 @@ class ToolRegistry:
             "ToolRegistry.execute: argument validation OK tool=%s "
             "arguments=%s",
             name,
-            validated_dict,
+            redact_sensitive(validated_dict),
         )
         computed_hash = hashlib.sha256(
             json.dumps(validated_dict, sort_keys=True, default=str).encode()
@@ -485,13 +519,14 @@ class ToolRegistry:
                 executed_at=executed_at,
             )
         except Exception as exc:  # noqa: BLE001
+            safe_error = redact_secret_text(str(exc))
             logger.debug(
                 "ToolRegistry.execute: callable RAISED tool=%s "
                 "error_type=%s error=%s; recording denied and returning "
                 "error result (never silently returning None)",
                 name,
                 type(exc).__name__,
-                exc,
+                safe_error,
             )
             executed_at = datetime.now(timezone.utc)
             self._record(
@@ -501,7 +536,7 @@ class ToolRegistry:
                 None,
                 "denied",
                 None,
-                error=str(exc),
+                error=safe_error,
                 executed_at=executed_at,
                 session_id=session_id,
                 step_order=step_order,
@@ -516,7 +551,7 @@ class ToolRegistry:
             )
             return ToolResult(
                 ok=False,
-                error=str(exc),
+                error=safe_error,
                 approval_status="denied",
                 executed_at=executed_at,
             )
@@ -571,6 +606,14 @@ class ToolRegistry:
     ) -> None:
         db = next(get_db())
         try:
+            # Audit records never persist sensitive values: inputs and
+            # results are structurally redacted, free-text errors are
+            # redacted with the shared secret-pattern scanner. The hash
+            # and the callable itself keep the original arguments.
+            safe_inputs = redact_sensitive(inputs)
+            safe_result = (
+                redact_sensitive(result) if result is not None else None
+            )
             record = models.ToolExecution(
                 id=approval_id or uuid.uuid4().hex,
                 user_id=user_id,
@@ -578,13 +621,13 @@ class ToolRegistry:
                 tool_name=tool_name,
                 step_order=step_order,
                 depends_on=json.dumps(depends_on or []),
-                inputs=json.dumps(inputs or {}, default=str),
+                inputs=json.dumps(safe_inputs or {}, default=str),
                 arguments_hash=arguments_hash,
                 approval_required=1 if approval_status in ("pending", "approved") else 0,
                 approval_status=approval_status,
                 approval_expires_at=approval_expires_at,
-                result=json.dumps(result, default=str) if result is not None else "",
-                error=error or "",
+                result=json.dumps(safe_result, default=str) if safe_result is not None else "",
+                error=redact_secret_text(error) if error else "",
                 executed_at=executed_at,
             )
             db.add(record)

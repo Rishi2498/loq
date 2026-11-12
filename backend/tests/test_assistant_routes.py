@@ -22,6 +22,9 @@ def fresh_db(monkeypatch):
     db_module._engine = None
     db_module._SessionLocal = None
     monkeypatch.setattr(db_module.settings, "ASSISTANT_DB_PATH", path)
+    monkeypatch.setattr(
+        db_module.settings, "ASSISTANT_OWNER_IDS", "dev-user,user1"
+    )
     init_db()
     yield path
     try:

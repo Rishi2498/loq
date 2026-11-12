@@ -1,16 +1,18 @@
 """Typed tool registry tests: schema validation, approval gating,
 execution records, and no shell/unrestricted filesystem tools."""
 
+import json
 import os
 import tempfile
 
 import pytest
 
 import assistant.db as db_module
+from assistant import security
 from assistant.db import get_db, init_db
 from assistant import models
 from assistant.tools import registry
-from assistant.tools.registry import Tool, ToolResult
+from assistant.tools.registry import Tool, ToolRegistry, ToolResult
 
 
 @pytest.fixture
@@ -29,6 +31,11 @@ def fresh_db(monkeypatch):
     db_module._SessionLocal = None
     monkeypatch.setattr(db_module.settings, "ASSISTANT_DB_PATH", path)
     init_db()
+    # Permission model: user1 holds only the tools:read permission that
+    # every registered test tool declares; everyone else is denied.
+    monkeypatch.setattr(
+        security, "_extra_grants", {"user1": {"assistant:tools:read"}}
+    )
     yield path
     try:
         db_module.get_engine().dispose()
@@ -266,6 +273,7 @@ def test_callable_exception_recorded_and_returned(fresh_db):
 def test_permission_does_not_bypass_approval(fresh_db):
     """A declared permission must not allow an approval-required tool to
     execute without explicit approval."""
+    security.grant("user1", "assistant:tasks:write")
 
     def destructive(*, user_id, value):
         return {"value": value}
@@ -324,6 +332,256 @@ def test_approval_is_single_use(fresh_db):
     )
     assert second.ok is False
     assert "already been consumed" in second.error
+
+
+def _echo_tool():
+    def echo(*, user_id, message):
+        return {"echo": message, "user": user_id}
+
+    return Tool(
+        name="echo",
+        description="Echo a message back.",
+        input_schema=None,
+        func=echo,
+        requires_approval=False,
+        permission="assistant:tools:read",
+    )
+
+
+def test_permission_granted_execution_succeeds(fresh_db):
+    """A user holding the tool's permission executes it normally."""
+    registry.register(_echo_tool())
+    result = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hi"}
+    )
+    assert result.ok is True
+    assert result.result == {"echo": "hi", "user": "user1"}
+
+
+def test_permission_missing_denied(fresh_db):
+    """A user without the tool's permission is denied and audited."""
+    registry.register(_echo_tool())
+    result = registry.execute(
+        user_id="user2", name="echo", arguments={"message": "hi"}
+    )
+    assert result.ok is False
+    assert "Permission denied" in result.error
+    assert result.approval_status == "denied"
+
+    db = next(get_db())
+    try:
+        record = (
+            db.query(models.ToolExecution)
+            .filter_by(user_id="user2", tool_name="echo")
+            .one()
+        )
+        assert record.approval_status == "denied"
+    finally:
+        db.close()
+
+
+def test_unknown_permission_denied(fresh_db):
+    """A tool declaring a permission outside the user's grants is denied
+    even though the user holds other permissions."""
+    tool = _echo_tool()
+    tool.permission = "assistant:nonexistent:do"
+    registry.register(tool)
+    result = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hi"}
+    )
+    assert result.ok is False
+    assert "Permission denied" in result.error
+
+
+def test_approval_cannot_override_missing_permission(fresh_db):
+    """Revoking the permission after approval still denies execution and
+    never consumes the approval."""
+    security.grant("user1", "assistant:tools:read")
+    tool = _echo_tool()
+    tool.requires_approval = True
+    registry.register(tool)
+
+    pending = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hi"}
+    )
+    assert pending.approval_required is True
+    assert registry.approve(pending.approval_id, "user1") is True
+
+    security.revoke("user1", "assistant:tools:read")
+    denied = registry.execute(
+        user_id="user1", name="echo", arguments={"message": "hi"},
+        approved=True,
+    )
+    assert denied.ok is False
+    assert "Permission denied" in denied.error
+
+    db = next(get_db())
+    try:
+        record = (
+            db.query(models.ToolExecution)
+            .filter_by(id=pending.approval_id)
+            .one()
+        )
+        assert record.approval_status == "approved"
+        assert record.execution_claimed_at is None
+    finally:
+        db.close()
+
+
+def test_direct_unbound_call_cannot_bypass_permission(fresh_db):
+    """Direct ``ToolRegistry.execute`` calls hit the same permission
+    check as API/orchestrated execution."""
+    registry.register(_echo_tool())
+    result = ToolRegistry.execute(
+        registry,
+        user_id="intruder",
+        name="echo",
+        arguments={"message": "hi"},
+    )
+    assert result is not None
+    assert result.ok is False
+    assert "Permission denied" in result.error
+
+
+def test_callable_receives_original_arguments(fresh_db):
+    """Redaction applies to audit records only; the callable gets the
+    original argument values."""
+    captured: list[dict] = []
+
+    def login(*, user_id, password):
+        captured.append({"user_id": user_id, "password": password})
+        return {"ok": True}
+
+    registry.register(
+        Tool(
+            name="login",
+            description="Capture args.",
+            input_schema=None,
+            func=login,
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    result = registry.execute(
+        user_id="user1", name="login", arguments={"password": "hunter2"}
+    )
+    assert result.ok is True
+    assert captured == [{"user_id": "user1", "password": "hunter2"}]
+
+
+def test_nested_secrets_redacted_from_audit(fresh_db):
+    """Passwords, tokens and API keys are redacted from stored inputs,
+    including inside nested dicts and lists."""
+    def accept(*, user_id, config):
+        return {"ok": True}
+
+    registry.register(
+        Tool(
+            name="accept",
+            description="Accept config.",
+            input_schema=None,
+            func=accept,
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    registry.execute(
+        user_id="user1",
+        name="accept",
+        arguments={
+            "config": {
+                "password": "hunter2",
+                "api_key": "abcd1234efgh5678",
+                "nested": {"access_token": "tok1234567890", "keep": "yes"},
+                "tokens": ["tok_aaaaaaaaaaaa", "plain"],
+            }
+        },
+    )
+
+    db = next(get_db())
+    try:
+        record = (
+            db.query(models.ToolExecution)
+            .filter_by(user_id="user1", tool_name="accept")
+            .one()
+        )
+        stored = json.loads(record.inputs)
+        assert stored["config"]["password"] == "[REDACTED]"
+        assert stored["config"]["api_key"] == "[REDACTED]"
+        assert stored["config"]["nested"]["access_token"] == "[REDACTED]"
+        assert stored["config"]["nested"]["keep"] == "yes"
+        # Key-based redaction removes the whole value under a sensitive
+        # key ("tokens"), including non-secret list items.
+        assert stored["config"]["tokens"] == "[REDACTED]"
+    finally:
+        db.close()
+
+
+def test_secrets_redacted_from_audit_result(fresh_db):
+    """Tool results are redacted in audit storage too."""
+    registry.register(
+        Tool(
+            name="issue",
+            description="Returns a token.",
+            input_schema=None,
+            func=lambda *, user_id: {"session_token": "tok1234567890"},
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    result = registry.execute(user_id="user1", name="issue", arguments={})
+    assert result.result == {"session_token": "tok1234567890"}
+
+    db = next(get_db())
+    try:
+        record = (
+            db.query(models.ToolExecution)
+            .filter_by(user_id="user1", tool_name="issue")
+            .one()
+        )
+        assert json.loads(record.result) == {"session_token": "[REDACTED]"}
+    finally:
+        db.close()
+
+
+def test_error_message_redacted_in_audit(fresh_db):
+    """Exceptions carrying credentials do not leak them into the audit
+    error column or the returned error."""
+
+    def boom(*, user_id, password):
+        raise RuntimeError(f"login failed for password={password}")
+
+    registry.register(
+        Tool(
+            name="boom",
+            description="Always raises.",
+            input_schema=None,
+            func=boom,
+            requires_approval=False,
+            permission="assistant:tools:read",
+        )
+    )
+
+    result = registry.execute(
+        user_id="user1", name="boom", arguments={"password": "hunter2"}
+    )
+    assert result.ok is False
+    assert "hunter2" not in result.error
+    assert "[REDACTED]" in result.error
+
+    db = next(get_db())
+    try:
+        record = (
+            db.query(models.ToolExecution)
+            .filter_by(user_id="user1", tool_name="boom")
+            .one()
+        )
+        assert "hunter2" not in record.error
+    finally:
+        db.close()
 
 
 def test_no_shell_tool_registered(fresh_db):

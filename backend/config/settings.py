@@ -124,6 +124,14 @@ class Settings(BaseSettings):
 
     ASSISTANT_DB_PATH: str = "memory/assistant.sqlite"
 
+    # ---------------------------------------------------------
+    # Comma-separated identities that hold the full assistant tool
+    # permission set. Development default is the dev identity only;
+    # Phase 7 replaces this with real per-user grants.
+    # ---------------------------------------------------------
+
+    ASSISTANT_OWNER_IDS: str = "dev-user"
+
     TEST_MODE: bool = Field(
         default=False,
         validate_default=True,
