@@ -249,6 +249,69 @@ class UserToken(Base):
     )
 
 
+class AgentPlan(Base):
+    """A structured, multi-step execution plan owned by a user.
+
+    The agent orchestrator creates an ``AgentPlan`` for complex user
+    requests that require multiple tool steps. Each plan carries an
+    ordered list of :class:`AgentSubtask` rows, a status lifecycle, and
+    execution results. Plans are persisted so they can be resumed after
+    interruption and audited after completion.
+    """
+
+    __tablename__ = "agent_plans"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    goal = Column(String, nullable=False)  # original user request
+    status = Column(
+        String, default="pending", index=True
+    )  # pending | planning | ready | running | waiting_for_approval | completed | failed | cancelled
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    subtasks = relationship(
+        "AgentSubtask",
+        back_populates="plan",
+        cascade="all, delete-orphan",
+        order_by="AgentSubtask.step_order",
+    )
+
+
+class AgentSubtask(Base):
+    """One step within an :class:`AgentPlan`.
+
+    A subtask references a registered tool (when applicable), declares
+    its dependencies, carries input/output payloads, and tracks its own
+    status and retry count. A subtask may only execute after all of its
+    dependencies have completed successfully.
+    """
+
+    __tablename__ = "agent_subtasks"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    plan_id = Column(
+        String, ForeignKey("agent_plans.id"), nullable=False, index=True
+    )
+    step_order = Column(Integer, nullable=False)  # 1-based execution order
+    description = Column(String, nullable=False)
+    tool = Column(String, nullable=True)  # registered tool name, if applicable
+    depends_on = Column(Text, nullable=True)  # JSON list of subtask ids
+    status = Column(
+        String, default="pending", index=True
+    )  # pending | ready | running | waiting_for_approval | completed | failed | skipped | cancelled
+    input = Column(Text, nullable=True)  # serialised tool arguments
+    output = Column(Text, nullable=True)  # serialised tool result
+    error = Column(Text, nullable=True)  # error message, if failed
+    retry_count = Column(Integer, default=0)  # number of retries attempted
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    plan = relationship("AgentPlan", back_populates="subtasks")
+
+
 class PersonalMemory(Base):
     """A persistent personal long-term memory record owned by a user.
 

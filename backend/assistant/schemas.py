@@ -353,3 +353,111 @@ class PendingApprovalResponse(BaseModel):
     session_id: Optional[str] = None
 
 
+# ---------------------------------------------------------------------------
+# Agent plans (Phase 5)
+# ---------------------------------------------------------------------------
+
+AGENT_PLAN_STATUSES = (
+    "pending",
+    "planning",
+    "ready",
+    "running",
+    "waiting_for_approval",
+    "completed",
+    "failed",
+    "cancelled",
+)
+
+AGENT_SUBTASK_STATUSES = (
+    "pending",
+    "ready",
+    "running",
+    "waiting_for_approval",
+    "completed",
+    "failed",
+    "skipped",
+    "cancelled",
+)
+
+
+class AgentSubtaskCreate(BaseModel):
+    """Request schema for creating a plan subtask."""
+
+    step_order: int = Field(..., ge=1, description="1-based execution order")
+    description: str = Field(..., min_length=1, max_length=500)
+    tool: Optional[str] = Field(default=None, description="Registered tool name")
+    depends_on: list[str] = Field(
+        default_factory=list, description="Subtask ids this subtask depends on"
+    )
+    input: Optional[dict[str, Any]] = Field(
+        default_factory=dict, description="Tool arguments"
+    )
+
+
+class AgentSubtaskResponse(BaseModel):
+    id: str
+    plan_id: str
+    step_order: int
+    description: str
+    tool: Optional[str] = None
+    depends_on: list[str] = []
+    status: str
+    input: Optional[dict[str, Any]] = None
+    output: Optional[dict[str, Any]] = None
+    error: Optional[str] = None
+    retry_count: int = 0
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class AgentPlanCreate(BaseModel):
+    """Request schema for creating an agent plan."""
+
+    goal: str = Field(..., min_length=1, max_length=2000)
+
+
+class AgentPlanResponse(BaseModel):
+    id: str
+    user_id: str
+    goal: str
+    status: str
+    subtasks: list[AgentSubtaskResponse] = []
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class AgentPlanListResponse(BaseModel):
+    id: str
+    user_id: str
+    goal: str
+    status: str
+    subtask_count: int
+    completed_subtasks: int
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class AgentApproveRequest(BaseModel):
+    """Request schema for approving a pending plan subtask."""
+
+    subtask_id: str
+
+
+class AgentPlanExecuteRequest(BaseModel):
+    """Request schema for executing / resuming a plan."""
+
+    auto_execute_readonly: bool = Field(
+        default=True,
+        description="Automatically execute read-only steps without approval prompt",
+    )
+
+
+

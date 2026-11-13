@@ -17,6 +17,7 @@ import NotificationBell from "./components/NotificationBell";
 import NotificationCenter from "./components/NotificationCenter";
 import MemoryList from "./components/MemoryList";
 import ToolPlanDisplay from "./components/ToolPlanDisplay";
+import AgentPanel from "./components/Agents/AgentPanel";
 import LoginForm from "./components/auth/LoginForm";
 
 import { useAuth } from "./context/AuthContext";
@@ -418,6 +419,7 @@ function AuthenticatedApp() {
                                 <NoteList />
                                 <MemoryList />
                                 <ToolPlanDisplay />
+                                <AgentPanel />
                             </div>
                         </div>
                     )}

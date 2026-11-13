@@ -2787,3 +2787,29 @@
   opacity: 0.9;
 }
 
+
+/* Agent plan panel */
+.agent-plan-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-plan-link:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.agent-plan-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px 12px;
+}

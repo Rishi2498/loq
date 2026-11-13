@@ -5,6 +5,7 @@ Every operation is scoped by ``user_id`` to enforce ownership boundaries.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import uuid4
@@ -435,5 +436,183 @@ def mark_notification_read(
         db.commit()
         db.refresh(notification)
     return notification
+
+
+# ---------------------------------------------------------------------------
+# Agent plans (Phase 5)
+# ---------------------------------------------------------------------------
+
+def create_plan(
+    db: Session, user_id: str, goal: str
+) -> models.AgentPlan:
+    """Create a new agent plan owned by ``user_id``."""
+    plan = models.AgentPlan(
+        user_id=user_id,
+        goal=goal,
+        status="pending",
+    )
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+def get_plan(
+    db: Session, user_id: str, plan_id: str
+) -> Optional[models.AgentPlan]:
+    """Return a plan owned by ``user_id`` or ``None``."""
+    return (
+        db.query(models.AgentPlan)
+        .filter(models.AgentPlan.id == plan_id, models.AgentPlan.user_id == user_id)
+        .first()
+    )
+
+
+def list_plans(
+    db: Session,
+    user_id: str,
+    status: Optional[str] = None,
+    limit: int = 50,
+) -> list[models.AgentPlan]:
+    """List plans owned by ``user_id``, optionally filtered by status."""
+    query = db.query(models.AgentPlan).filter(
+        models.AgentPlan.user_id == user_id
+    )
+    if status:
+        query = query.filter(models.AgentPlan.status == status)
+    return query.order_by(models.AgentPlan.created_at.desc()).limit(limit).all()
+
+
+def update_plan_status(
+    db: Session,
+    user_id: str,
+    plan_id: str,
+    status: str,
+) -> Optional[models.AgentPlan]:
+    """Update a plan's status (owner-scoped)."""
+    plan = get_plan(db, user_id, plan_id)
+    if plan is None:
+        return None
+    plan.status = status
+    if status in ("completed", "failed", "cancelled"):
+        plan.completed_at = datetime.now(timezone.utc)
+    plan.updated_at = plan.completed_at or datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+def cancel_plan(
+    db: Session, user_id: str, plan_id: str
+) -> Optional[models.AgentPlan]:
+    """Cancel a plan and its pending/running subtasks (owner-scoped)."""
+    plan = get_plan(db, user_id, plan_id)
+    if plan is None:
+        return None
+    plan.status = "cancelled"
+    plan.completed_at = datetime.now(timezone.utc)
+    plan.updated_at = plan.completed_at
+    now = plan.completed_at
+    for subtask in plan.subtasks:
+        if subtask.status in ("pending", "ready", "running", "waiting_for_approval"):
+            subtask.status = "skipped"
+            subtask.completed_at = now
+            subtask.updated_at = now
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+def create_subtask(
+    db: Session,
+    user_id: str,
+    plan_id: str,
+    step_order: int,
+    description: str,
+    tool: Optional[str] = None,
+    depends_on: Optional[list[str]] = None,
+    input: Optional[dict] = None,
+) -> Optional[models.AgentSubtask]:
+    """Create a subtask within a plan owned by ``user_id``."""
+    plan = get_plan(db, user_id, plan_id)
+    if plan is None:
+        return None
+    subtask = models.AgentSubtask(
+        plan_id=plan_id,
+        step_order=step_order,
+        description=description,
+        tool=tool,
+        depends_on=json.dumps(depends_on or []),
+        status="pending",
+        input=json.dumps(input or {}),
+    )
+    db.add(subtask)
+    db.commit()
+    db.refresh(subtask)
+    return subtask
+
+
+def get_subtask(
+    db: Session, user_id: str, subtask_id: str
+) -> Optional[models.AgentSubtask]:
+    """Return a subtask belonging to a plan owned by ``user_id``."""
+    return (
+        db.query(models.AgentSubtask)
+        .join(models.AgentPlan, models.AgentSubtask.plan_id == models.AgentPlan.id)
+        .filter(
+            models.AgentSubtask.id == subtask_id,
+            models.AgentPlan.user_id == user_id,
+        )
+        .first()
+    )
+
+
+def update_subtask_status(
+    db: Session,
+    user_id: str,
+    subtask_id: str,
+    status: str,
+    output: Optional[dict] = None,
+    error: Optional[str] = None,
+) -> Optional[models.AgentSubtask]:
+    """Update a subtask's status and optional output/error (owner-scoped)."""
+    subtask = get_subtask(db, user_id, subtask_id)
+    if subtask is None:
+        return None
+    subtask.status = status
+    if output is not None:
+        subtask.output = json.dumps(output)
+    if error is not None:
+        subtask.error = error
+    if status in ("completed", "failed", "skipped", "cancelled"):
+        subtask.completed_at = datetime.now(timezone.utc)
+    subtask.updated_at = subtask.completed_at or datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(subtask)
+    return subtask
+
+
+def increment_subtask_retry(
+    db: Session, user_id: str, subtask_id: str
+) -> Optional[models.AgentSubtask]:
+    """Increment a subtask's retry count (owner-scoped)."""
+    subtask = get_subtask(db, user_id, subtask_id)
+    if subtask is None:
+        return None
+    subtask.retry_count = (subtask.retry_count or 0) + 1
+    subtask.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(subtask)
+    return subtask
+
+
+def list_subtasks(
+    db: Session, user_id: str, plan_id: str
+) -> list[models.AgentSubtask]:
+    """List subtasks of a plan owned by ``user_id``, ordered by step."""
+    plan = get_plan(db, user_id, plan_id)
+    if plan is None:
+        return []
+    return list(plan.subtasks)
 
 

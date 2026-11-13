@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from assistant import conversation as convo_crud
 from assistant import crud
+from assistant import models
 from assistant.db import get_db
 from assistant.execution import ToolExecutionService
 from assistant.memory.extraction import MemoryExtractionService, contains_secret
@@ -28,6 +29,7 @@ from assistant.memory.retrieval import MemoryRetrievalService
 from assistant.models import PersonalMemory, ToolExecution, Notification
 from assistant.orchestrator import AssistantOrchestrator
 from assistant.planning import ToolPlan, ToolPlanningService
+from assistant.agent_orchestrator import AgentOrchestrator
 from assistant.schemas import (
     ChatRequest, ChatResponse, TaskCreate, TaskResponse, TaskUpdate,
     NoteCreate, NoteResponse, NoteUpdate, SessionCreate, SessionResponse,
@@ -39,6 +41,8 @@ from assistant.schemas import (
     ExecutionHistoryResponse, PendingApprovalResponse, ToolPlanStepRequest,
     ReminderCreate, ReminderResponse, ReminderSnooze, NotificationResponse,
     UnreadCountResponse,
+    AgentPlanCreate, AgentPlanResponse, AgentPlanListResponse,
+    AgentSubtaskResponse, AgentApproveRequest, AgentPlanExecuteRequest,
 )
 from assistant.security import current_user_id
 from assistant.timeparse import resolve_due_at
@@ -48,6 +52,7 @@ from config.settings import settings
 router = APIRouter(prefix="/api/assistant", tags=["Assistant"])
 
 _orchestrator = AssistantOrchestrator()
+_agent_orchestrator = AgentOrchestrator()
 
 
 # ---------------------------------------------------------------------------
@@ -980,4 +985,195 @@ def review_memory(
     )()
     memory = crud.create_memory(db, user_id, create_data)
     return MemoryResponse.model_validate(memory)
+
+
+# ---------------------------------------------------------------------------
+# Agent plans (Phase 5)
+# ---------------------------------------------------------------------------
+
+def _plan_to_response(db: Session, user_id: str, plan: models.AgentPlan) -> AgentPlanResponse:
+    """Build an AgentPlanResponse from a persisted plan and its subtasks."""
+    subtasks = crud.list_subtasks(db, user_id, plan.id)
+    subtask_responses = [
+        AgentSubtaskResponse(
+            id=s.id,
+            plan_id=s.plan_id,
+            step_order=s.step_order,
+            description=s.description,
+            tool=s.tool,
+            depends_on=json.loads(s.depends_on or "[]"),
+            status=s.status,
+            input=json.loads(s.input) if s.input else None,
+            output=json.loads(s.output) if s.output else None,
+            error=s.error,
+            retry_count=s.retry_count,
+            created_at=s.created_at,
+            updated_at=s.updated_at,
+            completed_at=s.completed_at,
+        )
+        for s in subtasks
+    ]
+    return AgentPlanResponse(
+        id=plan.id,
+        user_id=plan.user_id,
+        goal=plan.goal,
+        status=plan.status,
+        subtasks=subtask_responses,
+        created_at=plan.created_at,
+        updated_at=plan.updated_at,
+        completed_at=plan.completed_at,
+    )
+
+
+@router.post(
+    "/agent/plan",
+    response_model=AgentPlanResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def agent_create_plan(
+    data: AgentPlanCreate,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> AgentPlanResponse:
+    """Create an agent execution plan from a user request.
+
+    The planner analyzes the request, selects registered tools, and
+    persists an ordered plan. Write steps are flagged for approval.
+    """
+    result = _agent_orchestrator.create_plan(user_id, data.goal, db=db)
+    if result.plan_id == "":
+        # No plan (clarification or conversational). Return an empty plan.
+        return AgentPlanResponse(
+            id="",
+            user_id=user_id,
+            goal=data.goal,
+            status=result.status,
+            subtasks=[],
+        )
+    plan = crud.get_plan(db, user_id, result.plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return _plan_to_response(db, user_id, plan)
+
+
+@router.get("/agent/plans", response_model=list[AgentPlanListResponse])
+def agent_list_plans(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    status: Optional[str] = None,
+    limit: int = 50,
+) -> list[AgentPlanListResponse]:
+    """List agent plans owned by the current user."""
+    plans = crud.list_plans(db, user_id, status=status, limit=limit)
+    out = []
+    for p in plans:
+        subtasks = crud.list_subtasks(db, user_id, p.id)
+        completed = sum(1 for s in subtasks if s.status == "completed")
+        out.append(
+            AgentPlanListResponse(
+                id=p.id,
+                user_id=p.user_id,
+                goal=p.goal,
+                status=p.status,
+                subtask_count=len(subtasks),
+                completed_subtasks=completed,
+                created_at=p.created_at,
+                updated_at=p.updated_at,
+            )
+        )
+    return out
+
+
+@router.get("/agent/plans/{plan_id}", response_model=AgentPlanResponse)
+def agent_get_plan(
+    plan_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> AgentPlanResponse:
+    """Get a single agent plan with its subtasks."""
+    plan = crud.get_plan(db, user_id, plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return _plan_to_response(db, user_id, plan)
+
+
+@router.post("/agent/plans/{plan_id}/execute", response_model=AgentPlanResponse)
+def agent_execute_plan(
+    plan_id: str = Path(...),
+    data: AgentPlanExecuteRequest = ...,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> AgentPlanResponse:
+    """Execute (or resume) an agent plan.
+
+    Executes subtasks in dependency order, respecting approval
+    requirements. Returns the updated plan state.
+    """
+    result = _agent_orchestrator.execute_plan(
+        user_id, plan_id, auto_execute_readonly=data.auto_execute_readonly, db=db
+    )
+    if result.plan_id == "":
+        return AgentPlanResponse(
+            id="",
+            user_id=user_id,
+            goal="",
+            status=result.status,
+            subtasks=[],
+        )
+    plan = crud.get_plan(db, user_id, result.plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return _plan_to_response(db, user_id, plan)
+
+
+@router.post("/agent/plans/{plan_id}/approve", response_model=AgentPlanResponse)
+def agent_approve_subtask(
+    plan_id: str = Path(...),
+    data: AgentApproveRequest = ...,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> AgentPlanResponse:
+    """Approve a pending subtask so it can be executed."""
+    result = _agent_orchestrator.approve_subtask(
+        user_id, plan_id, data.subtask_id, db=db
+    )
+    if result.plan_id == "":
+        return AgentPlanResponse(
+            id="",
+            user_id=user_id,
+            goal="",
+            status=result.status,
+            subtasks=[],
+        )
+    plan = crud.get_plan(db, user_id, result.plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return _plan_to_response(db, user_id, plan)
+
+
+@router.post("/agent/plans/{plan_id}/cancel", response_model=AgentPlanResponse)
+def agent_cancel_plan(
+    plan_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> AgentPlanResponse:
+    """Cancel a running or pending plan and its subtasks."""
+    plan = crud.cancel_plan(db, user_id, plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return _plan_to_response(db, user_id, plan)
+
+
+@router.get("/agent/executions", response_model=list[ExecutionHistoryResponse])
+def agent_execution_history(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    session_id: Optional[str] = None,
+    limit: int = 50,
+) -> list[ExecutionHistoryResponse]:
+    """Return tool execution history for the current user."""
+    records = _executor.get_execution_history(
+        user_id, session_id=session_id, limit=limit, db=db
+    )
+    return [ExecutionHistoryResponse(**r) for r in records]
 

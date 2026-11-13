@@ -399,4 +399,59 @@ export async function rejectToolExecution(approvalId) {
     return response.data;
 }
 
+// ---------------------------------------------------------------------------
+// Agent plans (Phase 5)
+// ---------------------------------------------------------------------------
+
+export async function listAgentPlans(status, limit = 50) {
+    const params = status ? { status, limit } : { limit };
+    const response = await assistantApi.get(
+        "/agent/plans", { params, headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function createAgentPlan(goal) {
+    const response = await assistantApi.post(
+        "/agent/plan",
+        { goal },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function getAgentPlan(planId) {
+    const response = await assistantApi.get(
+        `/agent/plans/${planId}`, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function executeAgentPlan(planId, autoExecuteReadOnly = true) {
+    const response = await assistantApi.post(
+        `/agent/plans/${planId}/execute`,
+        { auto_execute_readonly: autoExecuteReadOnly },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function approveAgentSubtask(planId, subtaskId) {
+    const response = await assistantApi.post(
+        `/agent/plans/${planId}/approve`,
+        { subtask_id: subtaskId },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function cancelAgentPlan(planId) {
+    const response = await assistantApi.post(
+        `/agent/plans/${planId}/cancel`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
 export default assistantApi;
