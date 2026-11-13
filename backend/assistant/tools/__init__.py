@@ -6,6 +6,14 @@ calendar and browser tools into ``assistant.tools.registry.registry``.
 
 from __future__ import annotations
 
+from assistant.tools.browser_tools import (
+    BrowserClickInput, BrowserCloseInput, BrowserExtractLinksInput,
+    BrowserFillInput, BrowserOpenInput, BrowserReadInput,
+    BrowserScreenshotInput, BrowserSubmitInput, browser_click,
+    browser_close_session, browser_extract_links, browser_fill_form,
+    browser_open, browser_read_page, browser_screenshot,
+    browser_submit_form,
+)
 from assistant.tools.note_tools import (
     NoteCreateInput, NoteDeleteInput, NoteGetInput, NoteListInput,
     NoteUpdateInput, note_create, note_delete, note_get, note_list,
@@ -19,7 +27,7 @@ from assistant.tools.reminder_tools import (
     reminder_snooze,
 )
 from assistant.tools.stubs import (
-    browser_search, calendar_create, calendar_list,
+    calendar_create, calendar_list,
     file_search, file_summarise, gmail_send,
 )
 from assistant.tools.task_tools import (
@@ -233,10 +241,73 @@ registry.register(Tool(
 ))
 
 registry.register(Tool(
-    name="browser_search",
-    description="Research via browser (Playwright).",
-    input_schema=None,
-    func=browser_search,
+    name="browser_open",
+    description="Open a target URL in the browser (SSRF protected).",
+    input_schema=BrowserOpenInput,
+    func=browser_open,
+    requires_approval=False,
+    permission="assistant:browser:read",
+))
+
+registry.register(Tool(
+    name="browser_read_page",
+    description="Read title and visible text content of the current browser page.",
+    input_schema=BrowserReadInput,
+    func=browser_read_page,
+    requires_approval=False,
+    permission="assistant:browser:read",
+))
+
+registry.register(Tool(
+    name="browser_extract_links",
+    description="Extract links from the current browser page.",
+    input_schema=BrowserExtractLinksInput,
+    func=browser_extract_links,
+    requires_approval=False,
+    permission="assistant:browser:read",
+))
+
+registry.register(Tool(
+    name="browser_screenshot",
+    description="Capture a screenshot of the current browser page.",
+    input_schema=BrowserScreenshotInput,
+    func=browser_screenshot,
+    requires_approval=False,
+    permission="assistant:browser:read",
+))
+
+registry.register(Tool(
+    name="browser_click",
+    description="Click an element on the current page matching a selector.",
+    input_schema=BrowserClickInput,
+    func=browser_click,
+    requires_approval=True,
+    permission="assistant:browser:write",
+))
+
+registry.register(Tool(
+    name="browser_fill_form",
+    description="Fill an input field on the current page matching a selector.",
+    input_schema=BrowserFillInput,
+    func=browser_fill_form,
+    requires_approval=True,
+    permission="assistant:browser:write",
+))
+
+registry.register(Tool(
+    name="browser_submit_form",
+    description="Submit a form or click submit element (requires approval).",
+    input_schema=BrowserSubmitInput,
+    func=browser_submit_form,
+    requires_approval=True,
+    permission="assistant:browser:write",
+))
+
+registry.register(Tool(
+    name="browser_close_session",
+    description="Close the active browser session.",
+    input_schema=BrowserCloseInput,
+    func=browser_close_session,
     requires_approval=False,
     permission="assistant:browser:read",
 ))
