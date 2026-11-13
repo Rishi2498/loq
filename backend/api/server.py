@@ -11,6 +11,7 @@ from api.middleware import RequestLoggingMiddleware
 from api.exceptions import register_exception_handlers
 from api.assistant_routes import router as assistant_router
 from api.auth_routes import router as auth_router
+from api.monitoring_routes import router as monitoring_router
 from assistant.db import init_db
 from assistant.scheduler import start_scheduler, stop_scheduler
 from config.settings import settings
@@ -92,6 +93,7 @@ app.include_router(
 )
 app.include_router(auth_router)
 app.include_router(assistant_router)
+app.include_router(monitoring_router)
 app.add_middleware(RequestLoggingMiddleware)
 register_exception_handlers(app)
 # ---------------------------------------------------------
@@ -104,15 +106,4 @@ def root():
         "application": "LoqAI",
         "version": "1.0.0",
         "status": "running",
-    }
-
-# ---------------------------------------------------------
-# Health Check
-# ---------------------------------------------------------
-
-@app.get("/health")
-def health():
-    return {
-        "status": "healthy",
-        "service": "LoqAI API",
     }
