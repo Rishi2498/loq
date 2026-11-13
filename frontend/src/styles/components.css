@@ -2472,3 +2472,82 @@
 .task-action-btn:hover { color: var(--text); background: var(--surface-2); }
 .task-action-btn--danger:hover { color: var(--danger); }
 
+/* ------------------------------------------------------------
+   Auth panel (Phase 4B.1)
+   ------------------------------------------------------------ */
+
+.assistant-auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
+
+.assistant-auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.assistant-auth-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.assistant-auth-header h2 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--text);
+}
+
+.auth-field {
+  margin-bottom: 16px;
+}
+
+.auth-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.assistant-auth-toggle {
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.assistant-auth-toggle button {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.assistant-auth-toggle button:hover {
+  opacity: 0.8;
+}
+
+.assistant-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+/* Sign-out button in personal mode */
+.assistant-personal > .btn.btn--danger {
+  position: static !important;
+  margin-bottom: 12px;
+}
+

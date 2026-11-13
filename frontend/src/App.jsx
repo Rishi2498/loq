@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Bot, MessageSquare, Sparkles } from "lucide-react";
+import { Bot, MessageSquare, Sparkles, Lock } from "lucide-react";
 
 import Sidebar from "./components/layout/Sidebar";
 import TopBar from "./components/layout/TopBar";
@@ -15,6 +15,9 @@ import NoteList from "./components/NoteList";
 import ReminderList from "./components/ReminderList";
 import MemoryList from "./components/MemoryList";
 import ToolPlanDisplay from "./components/ToolPlanDisplay";
+import LoginForm from "./components/auth/LoginForm";
+
+import { useAuth } from "./context/AuthContext";
 
 import useAgentRun from "./hooks/useAgentRun";
 import useBackendStatus from "./hooks/useBackendStatus";
@@ -80,7 +83,9 @@ function greeting() {
 
 // ---------------------------------------------------------------------------
 
-export default function App() {
+function AuthenticatedApp() {
+    const { logout } = useAuth();
+
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [consoleOpen, setConsoleOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -233,6 +238,10 @@ export default function App() {
         ...(projects.error ? [projects.error] : []),
     ];
 
+    const handleLogout = () => {
+        logout();
+    };
+
     return (
         <div className="workspace">
             <Sidebar
@@ -276,108 +285,128 @@ export default function App() {
                 <div className="workspace-body">
                     {isDeveloper ? (
                         <>
+                            {idle && !project && !reply ? (
+                                <section className="welcome">
+                                    <p className="welcome-greeting">
+                                        {greeting()}
+                                    </p>
 
-                    {idle && !project && !reply ? (
-                        <section className="welcome">
-                            <p className="welcome-greeting">
-                                {greeting()}
-                            </p>
+                                    <h1 className="welcome-title">
+                                        What should LoqAI build today?
+                                    </h1>
 
-                            <h1 className="welcome-title">
-                                What should LoqAI build today?
-                            </h1>
+                                    <p className="welcome-body">
+                                        LoqAI plans, writes, validates, tests
+                                        and reviews code on your machine. Every
+                                        status below comes from the agents
+                                        themselves.
+                                    </p>
 
-                            <p className="welcome-body">
-                                LoqAI plans, writes, validates, tests and
-                                reviews code on your machine. Every status
-                                below comes from the agents themselves.
-                            </p>
-
-                            <div
-                                className="quick-starts"
-                                role="group"
-                                aria-label="Quick start tasks"
-                            >
-                                {QUICK_STARTS.map((item) => (
-                                    <button
-                                        key={item.label}
-                                        type="button"
-                                        className="quick-start"
-                                        onClick={() =>
-                                            handleQuickStart(item.prompt)
-                                        }
-                                        disabled={running}
+                                    <div
+                                        className="quick-starts"
+                                        role="group"
+                                        aria-label="Quick start tasks"
                                     >
-                                        <Sparkles
-                                            size={14}
-                                            aria-hidden="true"
-                                        />
-                                        {item.label}
-                                    </button>
-                                ))}
+                                        {QUICK_STARTS.map((item) => (
+                                            <button
+                                                key={item.label}
+                                                type="button"
+                                                className="quick-start"
+                                                onClick={() =>
+                                                    handleQuickStart(item.prompt)
+                                                }
+                                                disabled={running}
+                                            >
+                                                <Sparkles
+                                                    size={14}
+                                                    aria-hidden="true"
+                                                />
+                                                {item.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </section>
+                            ) : null}
+
+                            {/* ------------------------------------- */}
+                            {/* Live pipeline + console               */}
+                            {/* ------------------------------------- */}
+
+                            <div className="workspace-panels">
+                                <AgentTimeline
+                                    stages={timeline}
+                                    summary={summary}
+                                    running={running}
+                                    buffered={run.buffered}
+                                    error={error}
+                                />
+
+                                <div
+                                    className={`console-slot${
+                                        consoleOpen ? " is-open" : ""
+                                    }`}
+                                >
+                                    <TerminalPanel
+                                        lines={lines}
+                                        consoleText={consoleText}
+                                        running={running}
+                                        phase={phase}
+                                        cleared={
+                                            lines.length === 0 && !running
+                                        }
+                                        onClear={clearConsole}
+                                    />
+                                </div>
                             </div>
-                        </section>
-                    ) : null}
 
-                    {/* ------------------------------------- */}
-                    {/* Live pipeline + console               */}
-                    {/* ------------------------------------- */}
+                            {/* ------------------------------------- */}
+                            {/* Result                                 */}
+                            {/* ------------------------------------- */}
 
-                    <div className="workspace-panels">
-                        <AgentTimeline
-                            stages={timeline}
-                            summary={summary}
-                            running={running}
-                            buffered={run.buffered}
-                            error={error}
-                        />
+                            {result}
 
-                        <div
-                            className={`console-slot${
-                                consoleOpen ? " is-open" : ""
-                            }`}
-                        >
-                            <TerminalPanel
-                                lines={lines}
-                                consoleText={consoleText}
-                                running={running}
-                                phase={phase}
-                                cleared={lines.length === 0 && !running}
-                                onClear={clearConsole}
-                            />
-                        </div>
-                    </div>
+                            {/* ------------------------------------- */}
+                            {/* Recoverable problems                   */}
+                            {/* ------------------------------------- */}
 
-                    {/* ------------------------------------- */}
-                    {/* Result                                 */}
-                    {/* ------------------------------------- */}
+                            {serviceWarnings.length > 0 && !running ? (
+                                <details className="warnings">
+                                    <summary className="warnings-summary">
+                                        {`${serviceWarnings.length} warning${
+                                            serviceWarnings.length === 1
+                                                ? ""
+                                                : "s"
+                                        } from the stream`}
+                                    </summary>
 
-                    {result}
-
-                    {/* ------------------------------------- */}
-                    {/* Recoverable problems                   */}
-                    {/* ------------------------------------- */}
-
-                    {serviceWarnings.length > 0 && !running ? (
-                        <details className="warnings">
-                            <summary className="warnings-summary">
-                                {`${serviceWarnings.length} warning${
-                                    serviceWarnings.length === 1 ? "" : "s"
-                                } from the stream`}
-                            </summary>
-
-                            <ul className="warnings-list">
-                                {serviceWarnings.map((warning, index) => (
-                                    <li key={`${warning}-${index}`}>
-                                        {warning}
-                                    </li>
-                                ))}
-                            </ul>
-                        </details>
-                    ) : null}
+                                    <ul className="warnings-list">
+                                        {serviceWarnings.map(
+                                            (warning, index) => (
+                                                <li
+                                                    key={`${warning}-${index}`}
+                                                >
+                                                    {warning}
+                                                </li>
+                                            )
+                                        )}
+                                    </ul>
+                                </details>
+                            ) : null}
                         </>
                     ) : (
                         <div className="assistant-personal">
+                            <button
+                                type="button"
+                                className="btn btn--danger"
+                                onClick={handleLogout}
+                                style={{
+                                    position: "absolute",
+                                    top: 12,
+                                    right: 12,
+                                }}
+                            >
+                                Sign out
+                            </button>
                             <AssistantChat />
                             <div className="assistant-side">
                                 <ReminderList />
@@ -499,4 +528,44 @@ export default function App() {
             ) : null}
         </div>
     );
+}
+
+// ---------------------------------------------------------------------------
+// App root: provides AuthContext and gates the shell behind authentication.
+// ---------------------------------------------------------------------------
+
+export default function App() {
+    const { loading, isAuthenticated: isAuthed } = useAuth();
+
+    // While the auth state is being resolved, show a neutral loading state.
+    if (loading) {
+        return (
+            <div className="workspace">
+                <div className="assistant-auth-panel">
+                    <div className="assistant-auth-card">
+                        <div className="assistant-auth-header">
+                            <Lock size={24} aria-hidden="true" />
+                            <h2>Loading…</h2>
+                        </div>
+                        <div className="assistant-loading">Loading…</div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // When not authenticated, show the login/register form.
+    if (!isAuthed) {
+        return (
+            <div className="workspace">
+                <div className="assistant-auth-panel">
+                    <div className="assistant-auth-card">
+                        <LoginForm />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return <AuthenticatedApp />;
 }

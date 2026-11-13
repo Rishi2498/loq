@@ -1,5 +1,6 @@
 import axios from "axios";
 import { BACKEND_URL } from "./api";
+import { authHeaders, isAuthenticated } from "./auth";
 
 const assistantApi = axios.create({
     baseURL: `${BACKEND_URL}/api/assistant`,
@@ -8,13 +9,16 @@ const assistantApi = axios.create({
     },
 });
 
-// Development identity boundary: resolved from the X-User-Id header by
-// the backend. In the browser we send a fixed dev id so personal data
-// stays scoped without a real auth layer (Phase 7 adds real auth).
 export const DEV_USER_ID = "dev-user";
 
 export function assistantHeaders() {
-    return { "X-User-Id": DEV_USER_ID };
+    const headers = authHeaders();
+    // In development without a JWT token, fall back to X-User-Id header
+    // so the assistant works out of the box (AUTH_REQUIRED=false).
+    if (!headers.Authorization && !isAuthenticated()) {
+        headers["X-User-Id"] = DEV_USER_ID;
+    }
+    return headers;
 }
 
 // ---------------------------------------------------------------------------

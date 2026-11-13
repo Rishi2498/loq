@@ -10,6 +10,7 @@ from api.voice import router as voice_router
 from api.middleware import RequestLoggingMiddleware
 from api.exceptions import register_exception_handlers
 from api.assistant_routes import router as assistant_router
+from api.auth_routes import router as auth_router
 from assistant.db import init_db
 from assistant.scheduler import start_scheduler, stop_scheduler
 from config.settings import settings
@@ -39,6 +40,9 @@ async def lifespan(app: FastAPI):
     print("=" * 60)
 
     # Create personal assistant tables (idempotent).
+    # In production, schema is managed by Alembic migrations. In
+    # development (AUTH_REQUIRED=false or no alembic), init_db() creates
+    # tables idempotently so the app works out of the box.
     init_db()
 
     # Reminder scheduler (skipped under TEST_MODE by start_scheduler).
@@ -86,6 +90,7 @@ app.include_router(
     prefix="/voice",
     tags=["Voice"],
 )
+app.include_router(auth_router)
 app.include_router(assistant_router)
 app.add_middleware(RequestLoggingMiddleware)
 register_exception_handlers(app)

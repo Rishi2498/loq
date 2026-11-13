@@ -106,6 +106,26 @@ class PersonalNote(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
+class PersonalUser(Base):
+    """A registered application user with hashed password credentials.
+
+    Personal users are distinct from Developer Mode identities. Each user
+    owns their own tasks, notes, memories, reminders, notifications and
+    conversation sessions. Passwords are stored as bcrypt hashes.
+    """
+
+    __tablename__ = "personal_users"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    email = Column(String, nullable=False, unique=True, index=True)
+    username = Column(String, nullable=False, unique=True, index=True)
+    password_hash = Column(String, nullable=False)
+    is_active = Column(Integer, default=1, nullable=False)
+    is_superuser = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
 class PersonalReminder(Base):
     """A scheduled reminder owned by a user.
 

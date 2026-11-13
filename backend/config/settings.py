@@ -145,6 +145,22 @@ class Settings(BaseSettings):
 
     ASSISTANT_SCHEDULER_INTERVAL_SECONDS: float = 30.0
 
+    # ---------------------------------------------------------
+    # Authentication (Phase 4B.1)
+    #
+    # When AUTH_REQUIRED is true, all protected endpoints require a
+    # valid JWT Bearer token; the X-User-Id header is ignored.
+    # When false (development default), X-User-Id header is trusted
+    # with a dev-user fallback for backward compatibility.
+    # Never enable insecure header-based identity in production.
+    # ---------------------------------------------------------
+
+    AUTH_REQUIRED: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_AUTH_REQUIRED",
+    )
+
     TEST_MODE: bool = Field(
         default=False,
         validate_default=True,

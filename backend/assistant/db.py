@@ -44,8 +44,9 @@ def get_engine():
             f"sqlite:///{db_path}",
             connect_args={"check_same_thread": False},
         )
-        # Idempotent schema creation on first engine initialisation.
-        Base.metadata.create_all(bind=_engine)
+        # NOTE: Schema creation is intentionally NOT performed here.
+        # In production, Alembic migrations manage the schema.
+        # Use init_db() for development-time idempotent table creation.
     return _engine
 
 
@@ -59,7 +60,12 @@ def get_session_local():
 
 
 def init_db() -> None:
-    """Create all tables. Safe to call repeatedly (idempotent)."""
+    """Create all tables. Safe to call repeatedly (idempotent).
+
+    Intended for development and test use. In production, schema is
+    managed by Alembic migrations (``alembic upgrade head``) rather than
+    ``create_all``.
+    """
     Base.metadata.create_all(bind=get_engine())
 
 
