@@ -254,6 +254,76 @@ export async function reviewMemory(review) {
 }
 
 // ---------------------------------------------------------------------------
+// Reminders & notifications (Phase 4A)
+// ---------------------------------------------------------------------------
+
+export async function listReminders(status) {
+    const params = status ? { status } : {};
+    const response = await assistantApi.get(
+        "/reminders", { params, headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function createReminder(reminder) {
+    const response = await assistantApi.post(
+        "/reminders", reminder, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function getReminder(reminderId) {
+    const response = await assistantApi.get(
+        `/reminders/${reminderId}`, { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function completeReminder(reminderId) {
+    const response = await assistantApi.post(
+        `/reminders/${reminderId}/complete`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function snoozeReminder(reminderId, minutes = 30) {
+    const response = await assistantApi.post(
+        `/reminders/${reminderId}/snooze`,
+        { minutes },
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function cancelReminder(reminderId) {
+    const response = await assistantApi.post(
+        `/reminders/${reminderId}/cancel`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function listNotifications(unreadOnly = false) {
+    const response = await assistantApi.get(
+        "/notifications",
+        { params: { unread_only: unreadOnly }, headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function markNotificationRead(notificationId) {
+    const response = await assistantApi.post(
+        `/notifications/${notificationId}/read`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+// ---------------------------------------------------------------------------
 // Tool planning & execution (Phase 2B)
 // ---------------------------------------------------------------------------
 

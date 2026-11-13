@@ -104,6 +104,58 @@ class NoteResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Personal reminders
+# ---------------------------------------------------------------------------
+
+REMINDER_STATUSES = ("scheduled", "due", "snoozed", "completed", "cancelled", "failed")
+
+
+class ReminderCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=300)
+    due_at: datetime
+    timezone: Optional[str] = Field(default=None, max_length=64)
+    related_task_id: Optional[str] = None
+
+
+class ReminderSnooze(BaseModel):
+    minutes: int = Field(..., ge=1, le=10080, description="Snooze duration in minutes (max 7 days)")
+
+
+class ReminderResponse(BaseModel):
+    id: str
+    user_id: str
+    title: str
+    due_at: datetime
+    timezone: str
+    status: str
+    completed_at: Optional[datetime] = None
+    last_notified_at: Optional[datetime] = None
+    related_task_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# In-app notifications
+# ---------------------------------------------------------------------------
+
+class NotificationResponse(BaseModel):
+    id: str
+    user_id: str
+    type: str
+    title: str
+    body: str
+    reminder_id: Optional[str] = None
+    due_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    read_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
 # Personal chat
 # ---------------------------------------------------------------------------
 

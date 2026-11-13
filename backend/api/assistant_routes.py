@@ -37,9 +37,12 @@ from assistant.schemas import (
     MemoryExtractionResponse, MemoryReviewRequest,
     ToolPlanResponse, PlanAndExecuteRequest, PlanAndExecuteResponse,
     ExecutionHistoryResponse, PendingApprovalResponse, ToolPlanStepRequest,
+    ReminderCreate, ReminderResponse, ReminderSnooze, NotificationResponse,
 )
 from assistant.security import current_user_id
+from assistant.timeparse import resolve_due_at
 from assistant.tools import registry as tool_registry
+from config.settings import settings
 
 router = APIRouter(prefix="/api/assistant", tags=["Assistant"])
 
@@ -660,6 +663,125 @@ def reject_pending(
     record.approval_status = "denied"
     db.commit()
     return {"approval_id": approval_id, "status": "denied"}
+
+
+# ---------------------------------------------------------------------------
+# Personal reminders (Phase 4A)
+# ---------------------------------------------------------------------------
+
+@router.post("/reminders", response_model=ReminderResponse, status_code=status.HTTP_201_CREATED)
+def create_reminder(
+    data: ReminderCreate,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> ReminderResponse:
+    """Create a reminder. ``due_at`` must be in the future; naive
+    timestamps are interpreted in ``timezone`` (or the configured
+    development default) and stored as UTC."""
+    tz_name = data.timezone or settings.ASSISTANT_DEFAULT_TIMEZONE
+    try:
+        due_utc = resolve_due_at(data.due_at, tz_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    record = crud.create_reminder(
+        db, user_id,
+        type("RC", (), {
+            "title": data.title,
+            "due_at": due_utc,
+            "timezone": tz_name,
+            "related_task_id": data.related_task_id,
+        })(),
+    )
+    return ReminderResponse.model_validate(record)
+
+
+@router.get("/reminders", response_model=list[ReminderResponse])
+def list_reminders(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    status: Optional[str] = None,
+    limit: int = 100,
+) -> list[ReminderResponse]:
+    reminders = crud.list_reminders(db, user_id, status=status, limit=limit)
+    return [ReminderResponse.model_validate(r) for r in reminders]
+
+
+@router.get("/reminders/{reminder_id}", response_model=ReminderResponse)
+def get_reminder(
+    reminder_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> ReminderResponse:
+    reminder = crud.get_reminder(db, user_id, reminder_id)
+    if reminder is None:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return ReminderResponse.model_validate(reminder)
+
+
+@router.post("/reminders/{reminder_id}/complete", response_model=ReminderResponse)
+def complete_reminder(
+    reminder_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> ReminderResponse:
+    reminder = crud.complete_reminder(db, user_id, reminder_id)
+    if reminder is None:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return ReminderResponse.model_validate(reminder)
+
+
+@router.post("/reminders/{reminder_id}/snooze", response_model=ReminderResponse)
+def snooze_reminder(
+    reminder_id: str = Path(...),
+    data: ReminderSnooze = ...,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> ReminderResponse:
+    reminder = crud.snooze_reminder(db, user_id, reminder_id, data.minutes)
+    if reminder is None:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return ReminderResponse.model_validate(reminder)
+
+
+@router.post("/reminders/{reminder_id}/cancel", response_model=ReminderResponse)
+def cancel_reminder(
+    reminder_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> ReminderResponse:
+    reminder = crud.cancel_reminder(db, user_id, reminder_id)
+    if reminder is None:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+    return ReminderResponse.model_validate(reminder)
+
+
+# ---------------------------------------------------------------------------
+# In-app notifications (Phase 4A)
+# ---------------------------------------------------------------------------
+
+@router.get("/notifications", response_model=list[NotificationResponse])
+def list_notifications(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    unread_only: bool = False,
+    limit: int = 50,
+) -> list[NotificationResponse]:
+    notifications = crud.list_notifications(
+        db, user_id, unread_only=unread_only, limit=limit
+    )
+    return [NotificationResponse.model_validate(n) for n in notifications]
+
+
+@router.post("/notifications/{notification_id}/read", response_model=NotificationResponse)
+def mark_notification_read(
+    notification_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> NotificationResponse:
+    notification = crud.mark_notification_read(db, user_id, notification_id)
+    if notification is None:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return NotificationResponse.model_validate(notification)
 
 
 # ---------------------------------------------------------------------------

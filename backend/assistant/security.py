@@ -62,6 +62,8 @@ TOOL_PERMISSIONS = frozenset(
         "assistant:tasks:write",
         "assistant:notes:read",
         "assistant:notes:write",
+        "assistant:reminders:read",
+        "assistant:reminders:write",
         "assistant:files:read",
         "assistant:gmail:send",
         "assistant:calendar:read",

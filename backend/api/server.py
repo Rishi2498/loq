@@ -11,6 +11,7 @@ from api.middleware import RequestLoggingMiddleware
 from api.exceptions import register_exception_handlers
 from api.assistant_routes import router as assistant_router
 from assistant.db import init_db
+from assistant.scheduler import start_scheduler, stop_scheduler
 from config.settings import settings
 
 
@@ -40,7 +41,12 @@ async def lifespan(app: FastAPI):
     # Create personal assistant tables (idempotent).
     init_db()
 
+    # Reminder scheduler (skipped under TEST_MODE by start_scheduler).
+    start_scheduler()
+
     yield
+
+    await stop_scheduler()
 
     print("=" * 60)
     print("LoqAI REST API Stopped.")

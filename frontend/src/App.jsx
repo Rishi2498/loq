@@ -12,6 +12,7 @@ import ModeToggle from "./components/ModeToggle";
 import AssistantChat from "./components/AssistantChat";
 import TaskList from "./components/TaskList";
 import NoteList from "./components/NoteList";
+import ReminderList from "./components/ReminderList";
 import MemoryList from "./components/MemoryList";
 import ToolPlanDisplay from "./components/ToolPlanDisplay";
 
@@ -379,6 +380,7 @@ export default function App() {
                         <div className="assistant-personal">
                             <AssistantChat />
                             <div className="assistant-side">
+                                <ReminderList />
                                 <TaskList />
                                 <NoteList />
                                 <MemoryList />

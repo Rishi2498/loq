@@ -11,6 +11,7 @@ the plan carries a clarification question instead of guessing.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
@@ -75,7 +76,7 @@ CONSTRAINTS:
   an empty steps list.
 - If the request is ambiguous (missing required information, unclear
   intent), set clarification_needed=true and ask one focused question.
-- Do not save passwords, API keys, tokens, or secrets as tool arguments.
+- Do not save passwords, API keys, tokens, secrets, or secrets as tool arguments.
 - Each step must reference a registered tool name exactly.
 - Arguments must match the tool's input schema.
 - Mark steps as requires_approval=true if they modify data (create,
@@ -83,6 +84,12 @@ CONSTRAINTS:
 - Read-only steps (list, get, search) do not require approval.
 - Set depends_on to reference earlier step numbers when a step needs
   the output of a previous step.
+- For reminder tools, convert natural-language times ("in 30 minutes",
+  "tomorrow at 10am", "next Monday") into an exact ISO-8601 due_at
+  timestamp with timezone offset, using the current date and time and
+  timezone given below. If the user did not specify any time, set
+  clarification_needed=true and ask when to remind them. Never invent
+  or guess a date, and never schedule a reminder in the past.
 
 Respond ONLY with a JSON object matching the schema. No extra text.
 """
@@ -158,6 +165,14 @@ class ToolPlanningService:
         help resolve entities (e.g. project names) in the request.
         """
         tools_desc = self._available_tools_description()
+        # Time context: the planner resolves relative dates ("tomorrow
+        # at 10am") against the real current time and timezone, so the
+        # scheduler receives a validated timestamp, never prose.
+        now_text = datetime.now(timezone.utc).isoformat()
+        time_context = (
+            f"\nCurrent date and time (UTC): {now_text}\n"
+            f"Default user timezone: {settings.ASSISTANT_DEFAULT_TIMEZONE}\n"
+        )
         memories_text = ""
         if relevant_memories:
             memories_text = "\nRelevant personal memories:\n"
@@ -175,6 +190,7 @@ class ToolPlanningService:
                     "User request:\n---\n"
                     + message
                     + "\n---\n"
+                    + time_context
                     + memories_text
                     + "\n---\n"
                     + tools_desc

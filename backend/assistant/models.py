@@ -8,13 +8,35 @@ logically and physically separate from Developer Mode project memory
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from sqlalchemy.types import TypeDecorator
 
 from assistant.db import Base
+
+
+class UTCDateTime(TypeDecorator):
+    """Store datetimes as UTC; SQLite returns naive values so reattach UTC on read."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return value
+        if value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return value
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
 
 def _new_id() -> str:
@@ -82,6 +104,57 @@ class PersonalNote(Base):
     content = Column(Text, default="")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
+class PersonalReminder(Base):
+    """A scheduled reminder owned by a user.
+
+    Distinct from ``PersonalTask``: a reminder is a point-in-time alert
+    (due_at + notification delivery), a task is a work item. Timestamps
+    are stored timezone-aware in UTC; ``timezone`` preserves the wall
+    clock the user meant for display and scheduling.
+    """
+
+    __tablename__ = "personal_reminders"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    title = Column(String, nullable=False)
+    due_at = Column(UTCDateTime, nullable=False, index=True)
+    timezone = Column(String, nullable=False, default="Asia/Kolkata")
+    # scheduled | due | snoozed | completed | cancelled | failed
+    status = Column(String, default="scheduled", index=True)
+    completed_at = Column(UTCDateTime, nullable=True)
+    last_notified_at = Column(UTCDateTime, nullable=True)
+    related_task_id = Column(String, nullable=True, index=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, onupdate=func.now())
+
+
+class Notification(Base):
+    """One in-app notification, delivered once per reminder cycle.
+
+    ``due_at`` acts as the reminder cycle key: a snooze moves the
+    reminder's ``due_at``, so the (reminder_id, due_at) pair is unique
+    and the scheduler can never deliver the same due cycle twice even
+    across restarts or concurrent workers.
+    """
+
+    __tablename__ = "assistant_notifications"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    type = Column(String, nullable=False, default="reminder_due")
+    title = Column(String, nullable=False)
+    body = Column(Text, default="")
+    reminder_id = Column(String, index=True, nullable=True)
+    due_at = Column(UTCDateTime, nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    read_at = Column(UTCDateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("reminder_id", "due_at", name="uq_notification_reminder_cycle"),
+    )
 
 
 class ToolExecution(Base):

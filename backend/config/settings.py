@@ -132,6 +132,19 @@ class Settings(BaseSettings):
 
     ASSISTANT_OWNER_IDS: str = "dev-user"
 
+    # ---------------------------------------------------------
+    # Reminders. ASSISTANT_DEFAULT_TIMEZONE is a development
+    # default used only when a reminder (or user profile, once
+    # user profiles exist) carries no explicit timezone; it is
+    # never a universal production assumption.
+    # ---------------------------------------------------------
+
+    ASSISTANT_DEFAULT_TIMEZONE: str = "Asia/Kolkata"
+
+    ASSISTANT_SCHEDULER_ENABLED: bool = True
+
+    ASSISTANT_SCHEDULER_INTERVAL_SECONDS: float = 30.0
+
     TEST_MODE: bool = Field(
         default=False,
         validate_default=True,

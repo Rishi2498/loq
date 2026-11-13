@@ -5,7 +5,7 @@ Every operation is scoped by ``user_id`` to enforce ownership boundaries.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import uuid4
 
@@ -278,5 +278,162 @@ def record_memory_access(db: Session, user_id: str, memory_id: str) -> bool:
     memory.last_accessed_at = datetime.now(timezone.utc)
     db.commit()
     return True
+
+
+# ---------------------------------------------------------------------------
+# Reminders
+# ---------------------------------------------------------------------------
+
+def create_reminder(db: Session, user_id: str, data) -> models.PersonalReminder:
+    reminder = models.PersonalReminder(
+        id=uuid4().hex,
+        user_id=user_id,
+        title=data.title,
+        due_at=data.due_at,
+        timezone=data.timezone,
+        related_task_id=data.related_task_id,
+    )
+    db.add(reminder)
+    db.commit()
+    db.refresh(reminder)
+    return reminder
+
+
+def get_reminder(db: Session, user_id: str, reminder_id: str) -> Optional[models.PersonalReminder]:
+    return (
+        db.query(models.PersonalReminder)
+        .filter(
+            models.PersonalReminder.id == reminder_id,
+            models.PersonalReminder.user_id == user_id,
+        )
+        .first()
+    )
+
+
+def list_reminders(
+    db: Session, user_id: str, status: Optional[str] = None, limit: int = 100
+) -> list[models.PersonalReminder]:
+    query = db.query(models.PersonalReminder).filter(
+        models.PersonalReminder.user_id == user_id
+    )
+    if status:
+        query = query.filter(models.PersonalReminder.status == status)
+    return query.order_by(models.PersonalReminder.due_at.asc()).limit(limit).all()
+
+
+def complete_reminder(db: Session, user_id: str, reminder_id: str) -> Optional[models.PersonalReminder]:
+    reminder = get_reminder(db, user_id, reminder_id)
+    if reminder is None:
+        return None
+    reminder.status = "completed"
+    reminder.completed_at = datetime.now(timezone.utc)
+    reminder.updated_at = reminder.completed_at
+    db.commit()
+    db.refresh(reminder)
+    return reminder
+
+
+def snooze_reminder(
+    db: Session, user_id: str, reminder_id: str, minutes: int
+) -> Optional[models.PersonalReminder]:
+    reminder = get_reminder(db, user_id, reminder_id)
+    if reminder is None:
+        return None
+    now = datetime.now(timezone.utc)
+    reminder.status = "snoozed"
+    reminder.due_at = now + timedelta(minutes=minutes)
+    # New due cycle: the old notification must not suppress the new one.
+    reminder.last_notified_at = None
+    reminder.updated_at = now
+    db.commit()
+    db.refresh(reminder)
+    return reminder
+
+
+def cancel_reminder(db: Session, user_id: str, reminder_id: str) -> Optional[models.PersonalReminder]:
+    reminder = get_reminder(db, user_id, reminder_id)
+    if reminder is None:
+        return None
+    reminder.status = "cancelled"
+    reminder.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(reminder)
+    return reminder
+
+
+# ---------------------------------------------------------------------------
+# In-app notifications
+# ---------------------------------------------------------------------------
+
+def create_notification(
+    db: Session,
+    user_id: str,
+    *,
+    title: str,
+    body: str = "",
+    type: str = "reminder_due",
+    reminder_id: Optional[str] = None,
+    due_at: Optional[datetime] = None,
+) -> Optional[models.Notification]:
+    """Insert one notification row.
+
+    Returns ``None`` (no error) when the (reminder_id, due_at) cycle was
+    already delivered — the unique constraint guarantees duplicates are
+    impossible even across restarts and concurrent scheduler workers.
+    """
+    existing = None
+    if reminder_id is not None:
+        existing = (
+            db.query(models.Notification)
+            .filter(
+                models.Notification.reminder_id == reminder_id,
+                models.Notification.due_at == due_at,
+            )
+            .first()
+        )
+    if existing is not None:
+        return None
+    notification = models.Notification(
+        id=uuid4().hex,
+        user_id=user_id,
+        type=type,
+        title=title,
+        body=body,
+        reminder_id=reminder_id,
+        due_at=due_at,
+    )
+    db.add(notification)
+    return notification
+
+
+def list_notifications(
+    db: Session, user_id: str, unread_only: bool = False, limit: int = 50
+) -> list[models.Notification]:
+    query = db.query(models.Notification).filter(
+        models.Notification.user_id == user_id
+    )
+    if unread_only:
+        query = query.filter(models.Notification.read_at.is_(None))
+    return query.order_by(models.Notification.created_at.desc()).limit(limit).all()
+
+
+def mark_notification_read(
+    db: Session, user_id: str, notification_id: str
+) -> Optional[models.Notification]:
+    notification = (
+        db.query(models.Notification)
+        .filter(
+            models.Notification.id == notification_id,
+            models.Notification.user_id == user_id,
+        )
+        .first()
+    )
+    if notification is None:
+        return None
+    if notification.read_at is None:
+        notification.read_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(notification)
+    return notification
 
 

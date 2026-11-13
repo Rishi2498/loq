@@ -12,6 +12,12 @@ from assistant.tools.note_tools import (
     note_update,
 )
 from assistant.tools.registry import registry, Tool
+from assistant.tools.reminder_tools import (
+    ReminderActionInput, ReminderCreateInput, ReminderGetInput,
+    ReminderListInput, ReminderSnoozeInput, reminder_cancel,
+    reminder_complete, reminder_create, reminder_get, reminder_list,
+    reminder_snooze,
+)
 from assistant.tools.stubs import (
     browser_search, calendar_create, calendar_list,
     file_search, file_summarise, gmail_send,
@@ -118,6 +124,72 @@ registry.register(Tool(
     func=note_delete,
     requires_approval=True,
     permission="assistant:notes:write",
+))
+
+# -----------------------------------------------------------------------
+# Reminder tools (personal, user-scoped)
+#
+# Approval policy follows the existing convention: writes (create,
+# snooze, complete, cancel) require explicit approval exactly like
+# task_create/note_create; reads (list, get) are approval-free.
+# -----------------------------------------------------------------------
+
+registry.register(Tool(
+    name="reminder_create",
+    description=(
+        "Create a personal reminder at a specific date and time. "
+        "due_at must be an ISO-8601 timestamp; if the user gave no time, "
+        "ask for clarification instead of inventing one."
+    ),
+    input_schema=ReminderCreateInput,
+    func=reminder_create,
+    requires_approval=True,
+    permission="assistant:reminders:write",
+))
+
+registry.register(Tool(
+    name="reminder_list",
+    description="List personal reminders, optionally filtered by status.",
+    input_schema=ReminderListInput,
+    func=reminder_list,
+    requires_approval=False,
+    permission="assistant:reminders:read",
+))
+
+registry.register(Tool(
+    name="reminder_get",
+    description="Get a single personal reminder by id.",
+    input_schema=ReminderGetInput,
+    func=reminder_get,
+    requires_approval=False,
+    permission="assistant:reminders:read",
+))
+
+registry.register(Tool(
+    name="reminder_complete",
+    description="Mark a personal reminder as completed.",
+    input_schema=ReminderActionInput,
+    func=reminder_complete,
+    requires_approval=True,
+    permission="assistant:reminders:write",
+))
+
+registry.register(Tool(
+    name="reminder_snooze",
+    description="Snooze a personal reminder for a number of minutes.",
+    input_schema=ReminderSnoozeInput,
+    func=reminder_snooze,
+    requires_approval=True,
+    permission="assistant:reminders:write",
+))
+
+registry.register(Tool(
+    name="reminder_cancel",
+    description="Cancel a personal reminder so it will not fire.",
+    input_schema=ReminderActionInput,
+    func=reminder_cancel,
+    requires_approval=True,
+    permission="assistant:reminders:write",
 ))
 
 # -----------------------------------------------------------------------

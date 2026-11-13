@@ -2388,3 +2388,87 @@
   background: var(--surface-2);
 }
 
+/* Reminders (Phase 4A) */
+.assistant-reminder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.reminder-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reminder-composer-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.reminder-composer-row .composer-input {
+  flex: 1;
+}
+.reminder-section {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.reminder-section-title {
+  margin: 0 0 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reminder-count {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+.reminder-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.reminder-content { flex: 1; min-width: 0; }
+.reminder-title { font-size: 13px; font-weight: 500; color: var(--text); }
+.reminder-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+.reminder-status {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  text-transform: uppercase;
+}
+.reminder-status--scheduled { color: var(--accent); border-color: var(--accent); }
+.reminder-status--due { color: var(--warning); border-color: var(--warning); }
+.reminder-status--snoozed { color: var(--text-muted); }
+.reminder-status--completed { color: var(--success); border-color: var(--success); }
+.reminder-status--cancelled, .reminder-status--failed { color: var(--danger); border-color: var(--danger); }
+.reminder-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.task-action-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  padding: 4px;
+  cursor: pointer;
+}
+.task-action-btn:hover { color: var(--text); background: var(--surface-2); }
+.task-action-btn--danger:hover { color: var(--danger); }
+
