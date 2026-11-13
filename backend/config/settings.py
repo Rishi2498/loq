@@ -168,8 +168,80 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------
-    # Paths must not depend on the current working directory.
+    # Email / SMTP (Phase 4B.2)
+    #
+    # Used for password reset and email verification. Credentials must
+    # come from environment variables — never hardcoded.
     # ---------------------------------------------------------
+
+    SMTP_HOST: str = Field(
+        default="",
+        validation_alias="LOQAI_SMTP_HOST",
+    )
+    SMTP_PORT: int = Field(
+        default=587,
+        validation_alias="LOQAI_SMTP_PORT",
+    )
+    SMTP_USER: str = Field(
+        default="",
+        validation_alias="LOQAI_SMTP_USER",
+    )
+    SMTP_PASSWORD: str = Field(
+        default="",
+        validation_alias="LOQAI_SMTP_PASSWORD",
+    )
+    SMTP_FROM_EMAIL: str = Field(
+        default="noreply@loq.local",
+        validation_alias="LOQAI_SMTP_FROM_EMAIL",
+    )
+    SMTP_FROM_NAME: str = Field(
+        default="LOQ",
+        validation_alias="LOQAI_SMTP_FROM_NAME",
+    )
+    SMTP_USE_TLS: bool = Field(
+        default=True,
+        validation_alias="LOQAI_SMTP_USE_TLS",
+    )
+
+    # Email verification link expiry (minutes).
+    EMAIL_VERIFICATION_EXPIRY_MINUTES: int = Field(
+        default=60,
+        validation_alias="LOQAI_EMAIL_VERIFICATION_EXPIRY_MINUTES",
+    )
+
+    # Password reset link expiry (minutes).
+    PASSWORD_RESET_EXPIRY_MINUTES: int = Field(
+        default=30,
+        validation_alias="LOQAI_PASSWORD_RESET_EXPIRY_MINUTES",
+    )
+
+    # Refresh token expiry (days).
+    REFRESH_TOKEN_EXPIRY_DAYS: int = Field(
+        default=7,
+        validation_alias="LOQAI_REFRESH_TOKEN_EXPIRY_DAYS",
+    )
+
+    # Access token expiry (minutes).
+    ACCESS_TOKEN_EXPIRY_MINUTES: int = Field(
+        default=60,
+        validation_alias="LOQAI_ACCESS_TOKEN_EXPIRY_MINUTES",
+    )
+
+    # Rate limiting: max requests per window per identifier.
+    RATE_LIMIT_REQUESTS: int = Field(
+        default=30,
+        validation_alias="LOQAI_RATE_LIMIT_REQUESTS",
+    )
+    RATE_LIMIT_WINDOW_SECONDS: int = Field(
+        default=60,
+        validation_alias="LOQAI_RATE_LIMIT_WINDOW_SECONDS",
+    )
+
+    # Rate limiting strictly enforced on auth endpoints when true.
+    RATE_LIMIT_AUTH_ENDPOINTS: bool = Field(
+        default=True,
+        validation_alias="LOQAI_RATE_LIMIT_AUTH_ENDPOINTS",
+    )
 
     @field_validator(
         "WORKSPACE",

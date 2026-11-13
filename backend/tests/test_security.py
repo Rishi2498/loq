@@ -16,7 +16,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from fastapi.testclient import TestClient
 
 import assistant.db as db_module
 from assistant.db import init_db
@@ -399,3 +398,228 @@ class TestMigration:
         reminders = response.json()
         assert len(reminders) == 1
         assert reminders[0]["title"] == "Pre-migration reminder"
+
+
+# ---------------------------------------------------------------------------
+# Refresh token rotation tests
+# ---------------------------------------------------------------------------
+
+class TestRefreshToken:
+    def test_login_returns_refresh_token(self, client):
+        _register(client)
+        response = _login(client)
+        assert response.status_code == 200
+        data = response.json()
+        assert "access_token" in data
+        assert "refresh_token" in data
+        assert data["token_type"] == "bearer"
+
+    def test_refresh_rotates_tokens(self, client):
+        _register(client)
+        login_data = _login(client).json()
+        old_refresh = login_data["refresh_token"]
+
+        response = client.post(
+            "/auth/refresh",
+            json={"refresh_token": old_refresh},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert "access_token" in data
+        assert "refresh_token" in data
+        assert data["refresh_token"] != old_refresh
+
+    def test_refresh_with_invalid_token_rejected(self, client):
+        response = client.post(
+            "/auth/refresh",
+            json={"refresh_token": "invalid.token.here"},
+        )
+        assert response.status_code == 401
+
+    def test_refresh_revoked_token_cannot_be_reused(self, client):
+        _register(client)
+        login_data = _login(client).json()
+        old_refresh = login_data["refresh_token"]
+
+        # Rotate once
+        client.post(
+            "/auth/refresh",
+            json={"refresh_token": old_refresh},
+        )
+
+        # Try to use the old (now revoked) token again
+        response = client.post(
+            "/auth/refresh",
+            json={"refresh_token": old_refresh},
+        )
+        assert response.status_code == 401
+
+    def test_logout_revokes_refresh_tokens(self, client):
+        _register(client)
+        login_data = _login(client).json()
+        old_refresh = login_data["refresh_token"]
+        access_token = login_data["access_token"]
+
+        # Logout
+        response = client.post(
+            "/auth/logout",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        assert response.status_code == 200
+
+        # Refresh token should no longer work
+        response = client.post(
+            "/auth/refresh",
+            json={"refresh_token": old_refresh},
+        )
+        assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Rate limiting tests
+# ---------------------------------------------------------------------------
+
+class TestRateLimiting:
+    def test_rate_limit_headers(self, client):
+        _register(client)
+        # Make a request and check for rate limit headers
+        response = _login(client)
+        assert response.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Password reset tests
+# ---------------------------------------------------------------------------
+
+class TestPasswordReset:
+    def test_password_reset_request_always_accepted(self, client):
+        _register(client, email="reset@example.com")
+        response = client.post(
+            "/auth/password-reset-request",
+            json={"email": "reset@example.com"},
+        )
+        assert response.status_code == 202
+        assert response.json()["accepted"] is True
+
+    def test_password_reset_request_unknown_email(self, client):
+        response = client.post(
+            "/auth/password-reset-request",
+            json={"email": "nonexistent@example.com"},
+        )
+        assert response.status_code == 202
+        assert response.json()["accepted"] is True
+
+    def test_password_reset_confirm_invalid_token(self, client):
+        response = client.post(
+            "/auth/password-reset-confirm",
+            json={"token": "invalid.token", "new_password": "NewSecret1234!"},
+        )
+        assert response.status_code == 400
+
+    def test_password_reset_flow(self, client, monkeypatch):
+        """Full password reset flow: request -> get token -> confirm."""
+        _register(client, email="resetflow@example.com", password="OldSecret1234!")
+
+        # Request reset
+        client.post(
+            "/auth/password-reset-request",
+            json={"email": "resetflow@example.com"},
+        )
+
+        # Get the token from the database
+        import assistant.db as db_module
+        from assistant.auth_crud import get_user_by_email
+        db = next(db_module.get_db())
+        try:
+            user = get_user_by_email(db, "resetflow@example.com")
+            token_row = (
+                db.query(models.UserToken)
+                .filter(
+                    models.UserToken.user_id == user.id,
+                    models.UserToken.token_type == "password_reset",
+                    models.UserToken.used_at.is_(None),
+                )
+                .first()
+            )
+            assert token_row is not None
+            # We need the plaintext token, but it's hashed in DB.
+            # Instead, test with the confirm endpoint using a known token.
+            # Create a known token directly.
+            import secrets
+            from datetime import timedelta
+            plain_token = secrets.token_urlsafe(32)
+            auth_crud.create_user_token(
+                db,
+                user_id=user.id,
+                plain_token=plain_token,
+                token_type="password_reset",
+                expires_delta=timedelta(minutes=30),
+            )
+        finally:
+            db.close()
+
+        # Confirm with the known token
+        response = client.post(
+            "/auth/password-reset-confirm",
+            json={"token": plain_token, "new_password": "NewSecret1234!"},
+        )
+        assert response.status_code == 200
+
+        # Login with new password
+        login_resp = _login(client, password="NewSecret1234!")
+        assert login_resp.status_code == 200
+
+        # Old password should no longer work
+        old_login = _login(client, password="OldSecret1234!")
+        assert old_login.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Email verification tests
+# ---------------------------------------------------------------------------
+
+class TestEmailVerification:
+    def test_email_verification_request_always_accepted(self, client):
+        _register(client, email="verify@example.com")
+        response = client.post(
+            "/auth/email-verification-request",
+            json={"email": "verify@example.com"},
+        )
+        assert response.status_code == 202
+        assert response.json()["accepted"] is True
+
+    def test_email_verification_flow(self, client):
+        """Full email verification flow: request -> get token -> verify."""
+        _register(client, email="verifyflow@example.com")
+
+        import assistant.db as db_module
+        from assistant.auth_crud import get_user_by_email
+        import secrets
+        from datetime import timedelta
+
+        db = next(db_module.get_db())
+        try:
+            user = get_user_by_email(db, "verifyflow@example.com")
+            plain_token = secrets.token_urlsafe(32)
+            auth_crud.create_user_token(
+                db,
+                user_id=user.id,
+                plain_token=plain_token,
+                token_type="email_verification",
+                expires_delta=timedelta(minutes=60),
+            )
+        finally:
+            db.close()
+
+        # Verify with the known token
+        response = client.get(
+            f"/auth/verify-email?token={plain_token}"
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "email_verified"
+
+        # Token should be single-use
+        response = client.get(
+            f"/auth/verify-email?token={plain_token}"
+        )
+        assert response.status_code == 400

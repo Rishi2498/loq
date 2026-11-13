@@ -99,3 +99,28 @@ def decode_access_token(token: str) -> Optional[dict]:
     if "sub" not in payload or "exp" not in payload:
         return None
     return payload
+
+
+def create_token_pair(
+    subject: str,
+    access_expires_delta: Optional[timedelta] = None,
+    refresh_expires_delta: Optional[timedelta] = None,
+) -> tuple[str, str]:
+    """Create an access token and a refresh token for ``subject``.
+
+    Returns ``(access_token, refresh_token)`` as plaintext strings.
+    The refresh token plaintext is only returned once.
+    """
+    access_token = create_access_token(
+        subject, expires_delta=access_expires_delta
+    )
+    if refresh_expires_delta is None:
+        refresh_expires_delta = timedelta(
+            days=int(
+                os.environ.get("LOQAI_REFRESH_TOKEN_EXPIRY_DAYS", "7")
+            )
+        )
+    import secrets
+
+    refresh_token = secrets.token_urlsafe(32)
+    return access_token, refresh_token

@@ -25,7 +25,7 @@ from assistant.db import get_db
 from assistant.execution import ToolExecutionService
 from assistant.memory.extraction import MemoryExtractionService, contains_secret
 from assistant.memory.retrieval import MemoryRetrievalService
-from assistant.models import PersonalMemory, ToolExecution
+from assistant.models import PersonalMemory, ToolExecution, Notification
 from assistant.orchestrator import AssistantOrchestrator
 from assistant.planning import ToolPlan, ToolPlanningService
 from assistant.schemas import (
@@ -38,6 +38,7 @@ from assistant.schemas import (
     ToolPlanResponse, PlanAndExecuteRequest, PlanAndExecuteResponse,
     ExecutionHistoryResponse, PendingApprovalResponse, ToolPlanStepRequest,
     ReminderCreate, ReminderResponse, ReminderSnooze, NotificationResponse,
+    UnreadCountResponse,
 )
 from assistant.security import current_user_id
 from assistant.timeparse import resolve_due_at
@@ -782,6 +783,44 @@ def mark_notification_read(
     if notification is None:
         raise HTTPException(status_code=404, detail="Notification not found")
     return NotificationResponse.model_validate(notification)
+
+
+@router.get("/notifications/unread-count", response_model=UnreadCountResponse)
+def unread_notification_count(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> UnreadCountResponse:
+    """Return the count of unread notifications for the current user."""
+    count = (
+        db.query(models.Notification)
+        .filter(
+            models.Notification.user_id == user_id,
+            models.Notification.read_at.is_(None),
+        )
+        .count()
+    )
+    return UnreadCountResponse(unread_count=count)
+
+
+@router.post("/notifications/read-all", response_model=dict)
+def mark_all_notifications_read(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Mark all unread notifications as read for the current user."""
+    now = datetime.now(timezone.utc)
+    rows = (
+        db.query(models.Notification)
+        .filter(
+            models.Notification.user_id == user_id,
+            models.Notification.read_at.is_(None),
+        )
+        .all()
+    )
+    for row in rows:
+        row.read_at = now
+    db.commit()
+    return {"marked_read": len(rows)}
 
 
 # ---------------------------------------------------------------------------

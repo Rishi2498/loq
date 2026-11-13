@@ -68,3 +68,40 @@ export function authHeaders() {
 export function isAuthenticated() {
     return !!getStoredToken();
 }
+
+// ---------------------------------------------------------------------------
+// Browser notifications
+// ---------------------------------------------------------------------------
+
+export function isBrowserNotificationSupported() {
+    return typeof window !== "undefined" && "Notification" in window;
+}
+
+export function getBrowserNotificationPermission() {
+    if (!isBrowserNotificationSupported()) return "unsupported";
+    return Notification.permission;
+}
+
+export async function requestBrowserNotificationPermission() {
+    if (!isBrowserNotificationSupported()) {
+        return "unsupported";
+    }
+    if (Notification.permission === "granted") {
+        return "granted";
+    }
+    if (Notification.permission === "denied") {
+        return "denied";
+    }
+    const permission = await Notification.requestPermission();
+    return permission;
+}
+
+export function showBrowserNotification(title, options = {}) {
+    if (!isBrowserNotificationSupported()) return null;
+    if (Notification.permission !== "granted") return null;
+    return new Notification(title, {
+        icon: "/favicon.svg",
+        ...options,
+    });
+}
+

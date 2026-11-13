@@ -205,6 +205,50 @@ class ToolExecution(Base):
     executed_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class RefreshToken(Base):
+    """A refresh token for rotating access tokens.
+
+    Refresh tokens are single-use: when rotated, the old token is
+    revoked and a new one is issued. Revoked tokens are retained for
+    audit and replay-detection.
+    """
+
+    __tablename__ = "refresh_tokens"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    token_hash = Column(String, nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    replaced_by = Column(String, nullable=True)  # token id of the rotation successor
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserToken(Base):
+    """A short-lived, single-use token for email verification or
+    password reset.
+
+    Tokens are identified by a random value, hashed before storage.
+    Each token has a type ("email_verification" or "password_reset"),
+    an expiry, and a used flag. Once used, the token cannot be reused.
+    """
+
+    __tablename__ = "user_tokens"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    token_hash = Column(String, nullable=False, index=True)
+    token_type = Column(String, nullable=False)  # email_verification | password_reset
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        # A user can have at most one unused token of each type.
+        # (Not enforced at DB level for simplicity; enforced in CRUD.)
+    )
+
+
 class PersonalMemory(Base):
     """A persistent personal long-term memory record owned by a user.
 
@@ -228,5 +272,4 @@ class PersonalMemory(Base):
     last_accessed_at = Column(DateTime(timezone=True), nullable=True)
     is_active = Column(Integer, default=1)  # boolean
     is_deleted = Column(Integer, default=0)  # boolean soft-delete flag
-
 

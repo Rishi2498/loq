@@ -137,3 +137,7 @@ zstandard==0.25.0
 # Phase 4B.1: Authentication & migrations
 PyJWT==2.10.0
 alembic==1.15.2
+
+# Phase 4B.2: Voice & notifications
+edge-tts==7.3.1
+faster-whisper==1.2.1

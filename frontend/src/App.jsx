@@ -13,6 +13,8 @@ import AssistantChat from "./components/AssistantChat";
 import TaskList from "./components/TaskList";
 import NoteList from "./components/NoteList";
 import ReminderList from "./components/ReminderList";
+import NotificationBell from "./components/NotificationBell";
+import NotificationCenter from "./components/NotificationCenter";
 import MemoryList from "./components/MemoryList";
 import ToolPlanDisplay from "./components/ToolPlanDisplay";
 import LoginForm from "./components/auth/LoginForm";
@@ -280,6 +282,7 @@ function AuthenticatedApp() {
 
                 <div className="topbar-mode">
                     <ModeToggle />
+                    <NotificationBell />
                 </div>
 
                 <div className="workspace-body">
@@ -410,6 +413,7 @@ function AuthenticatedApp() {
                             <AssistantChat />
                             <div className="assistant-side">
                                 <ReminderList />
+                                <NotificationCenter />
                                 <TaskList />
                                 <NoteList />
                                 <MemoryList />

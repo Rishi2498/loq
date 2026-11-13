@@ -50,6 +50,51 @@ class Token(BaseModel):
     expires_in: int
 
 
+class TokenPair(BaseModel):
+    """Access and refresh token pair."""
+
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class RefreshTokenRequest(BaseModel):
+    """Refresh token request."""
+
+    refresh_token: str
+
+
+class LogoutResponse(BaseModel):
+    """Logout response."""
+
+    status: str
+
+
+class PasswordResetRequest(BaseModel):
+    """Request schema for password reset initiation."""
+
+    email: str = Field(..., description="User email address.")
+
+
+class PasswordResetConfirm(BaseModel):
+    """Request schema for password reset confirmation."""
+
+    token: str = Field(..., description="Password reset token.")
+    new_password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+        description="New password.",
+    )
+
+
+class EmailVerificationRequest(BaseModel):
+    """Request schema for email verification (resend)."""
+
+    email: str = Field(..., description="User email address.")
+
+
 class UserResponse(BaseModel):
     """Public user representation (no password hash)."""
 

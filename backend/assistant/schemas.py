@@ -155,6 +155,10 @@ class NotificationResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class UnreadCountResponse(BaseModel):
+    unread_count: int
+
+
 # ---------------------------------------------------------------------------
 # Personal chat
 # ---------------------------------------------------------------------------

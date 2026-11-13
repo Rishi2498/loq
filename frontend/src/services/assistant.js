@@ -318,9 +318,26 @@ export async function listNotifications(unreadOnly = false) {
     return response.data;
 }
 
+export async function getUnreadNotificationCount() {
+    const response = await assistantApi.get(
+        "/notifications/unread-count",
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
 export async function markNotificationRead(notificationId) {
     const response = await assistantApi.post(
         `/notifications/${notificationId}/read`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function markAllNotificationsRead() {
+    const response = await assistantApi.post(
+        "/notifications/read-all",
         {},
         { headers: assistantHeaders() }
     );
