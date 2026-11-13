@@ -127,7 +127,20 @@ def browser_open(*, user_id: str, url: str) -> dict:
     valid_url = validate_url(url)
     session = get_user_session(user_id)
     session._ensure_started()
-    session.page.goto(valid_url, timeout=15000, wait_until="domcontentloaded")
+
+    def handle_request(request):
+        try:
+            validate_url(request.url)
+        except ValueError as e:
+            raise RuntimeError(f"SSRF violation on request/redirect to {request.url}: {e}")
+
+    session.page.on("request", handle_request)
+    try:
+        session.page.goto(valid_url, timeout=15000, wait_until="domcontentloaded")
+        validate_url(session.page.url)
+    finally:
+        session.page.remove_listener("request", handle_request)
+
     return {
         "url": session.page.url,
         "title": session.page.title(),
