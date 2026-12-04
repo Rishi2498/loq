@@ -62,6 +62,34 @@ class FastIntentClassifier:
         r"\btheme\b", r"\bcss\b", r"\bhtml\b", r"\bcode\b",
     )
 
+    REMINDER_SIGNALS = (
+        r"\bremind me\b", r"\bset (?:a |an )?(?:reminder|alarm|timer)\b",
+        r"\b(?:create|add) (?:a |an )?reminder\b",
+        r"\b(?:list|show|what are) (?:my |the )?reminders\b",
+        r"\bmy reminders\b",
+        r"\b(?:cancel|delete|remove) (?:my |the )?reminder\b",
+    )
+
+    MEMORY_SIGNALS = (
+        r"^\s*remember\b", r"\bdon'?t forget (?:that|to)\b",
+        r"\bwhat do you (?:remember|know) about me\b",
+        r"\bforget (?:that|about)\b",
+        r"\bdo you remember\b",
+    )
+
+    INTEGRATION_SIGNALS = (
+        r"\bgmail\b", r"\binbox\b",
+        r"\b(?:check|read|open|search|summari[sz]e|send|reply to)\b"
+        r".{0,30}\be-?mails?\b",
+        r"\bgoogle calendar\b", r"\bcalendar\b",
+        r"\bmy (?:meetings?|schedule|agenda)\b",
+    )
+
+    RESEARCH_SIGNALS = (
+        r"\bresearch\b", r"\blook up\b", r"\bfind out\b",
+        r"\blatest news\b", r"\bsearch (?:the web|online|for)\b",
+    )
+
     @staticmethod
     def _matches(patterns, text: str) -> bool:
 
@@ -81,12 +109,37 @@ class FastIntentClassifier:
             return Intent.UNKNOWN
 
         # =================================================
-        # CODING (software generation / modification)
+        # ASSISTANT INTENTS (one conversation, no mode switch)
+        #
+        # Reminders and memory use very specific phrases, so they
+        # are checked first: "set up a reminder" must not hit the
+        # "set up" coding verb. Research and integrations yield to
+        # an explicit software request ("build an email app").
         # =================================================
+
+        if self._matches(self.REMINDER_SIGNALS, text):
+            return Intent.REMINDER
+
+        if self._matches(self.MEMORY_SIGNALS, text):
+            return Intent.MEMORY
 
         strong = self._matches(
             self.STRONG_CODING_ACTIONS, text
         )
+
+        if not strong and not self._matches(
+            self.CODING_ARTIFACTS, text
+        ):
+
+            if self._matches(self.INTEGRATION_SIGNALS, text):
+                return Intent.INTEGRATION
+
+            if self._matches(self.RESEARCH_SIGNALS, text):
+                return Intent.RESEARCH
+
+        # =================================================
+        # CODING (software generation / modification)
+        # =================================================
         weak = self._matches(
             self.WEAK_CODING_ACTIONS, text
         )

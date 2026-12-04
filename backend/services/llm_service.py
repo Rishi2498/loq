@@ -29,6 +29,10 @@ from utils.logger import LoggerService
 
 logger = LoggerService.get_logger("LLM")
 
+# Keep models resident between calls; Ollama unloads after 5 min by default,
+# so the next request would otherwise pay the full model-load cost.
+KEEP_ALIVE = "30m"
+
 logger.info("Calling model: qwen3:8b")
 
 class LLMService:
@@ -94,6 +98,7 @@ class LLMService:
     json_mode: bool = False,
     json_schema: Optional[Dict] = None,
     temperature: float = 0.2,
+    think: Optional[bool] = None,
 ):
 
         if model is None:
@@ -119,6 +124,8 @@ class LLMService:
             options={
                 "temperature": temperature,
             },
+            keep_alive=KEEP_ALIVE,
+            **({"think": think} if think is not None else {}),
         )
 
         return response["message"]["content"]
@@ -152,6 +159,7 @@ class LLMService:
             options={
                 "temperature": temperature,
             },
+            keep_alive=KEEP_ALIVE,
         )
 
         for chunk in response:

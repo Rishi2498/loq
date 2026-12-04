@@ -101,6 +101,19 @@ class VoiceManager:
 
     # --------------------------------------------------
 
+    def push_to_talk(self) -> str | None:
+        """
+        Push-to-talk: record immediately (no wake word needed) until
+        silence, then transcribe locally. Works without a wake-word model.
+        """
+        audio_file = self.microphone.record_until_silence()
+
+        if not audio_file:
+            return None
+
+        return self.stt.transcribe(audio_file)
+
+    # --------------------------------------------------
     def listen(self) -> str | None:
         """
         Wait for the wake word, record until silence,

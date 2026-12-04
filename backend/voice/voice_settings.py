@@ -30,7 +30,10 @@ class VoiceSettings:
 
     # Assistant
 
-    wake_word: str = "loqai"
+    wake_word: str = "Hey LOQ"
+    wake_word_model: str = ""      # path to a licensed .onnx model
+    push_to_talk: bool = True      # always available, no wake word needed
+    local_only: bool = True        # STT/TTS/wake word never leave the machine
 
     auto_listen: bool = True
 

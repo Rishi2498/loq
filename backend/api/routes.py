@@ -24,6 +24,16 @@ from collaboration.collaboration_engine import CollaborationEngine
 
 from routing.fast_intent_classifier import FastIntentClassifier
 from routing.intents import Intent
+from services.assistant_service import get_assistant
+
+# Handled inside the one conversation; never enter the coding pipeline.
+ASSISTANT_INTENTS = {
+    Intent.CHAT,
+    Intent.REMINDER,
+    Intent.MEMORY,
+    Intent.RESEARCH,
+    Intent.INTEGRATION,
+}
 
 from services.service_container import get_services
 from services.command_runner import CommandRunner
@@ -1318,22 +1328,22 @@ async def generate_stream(
     # never touches orchestration for chat.
     # ---------------------------------------------
 
-    if FastIntentClassifier().classify(
-        prompt
-    ) == Intent.CHAT:
+    intent = FastIntentClassifier().classify(prompt)
+
+    if intent in ASSISTANT_INTENTS:
 
         def chat_stream():
 
             try:
 
-                reply = get_services().llm.generate(
-                    model=settings.PLANNER_MODEL,
-                    system_prompt=(
-                        "You are LoqAI, a friendly AI software "
-                        "engineer. Reply conversationally and briefly. "
-                        "Do NOT create plans, tasks, or code."
+                reply = get_assistant().respond(
+                    intent=intent.value,
+                    prompt=str(prompt),
+                    session=str(
+                        data.get("session_id") or "default"
                     ),
-                    user_prompt=prompt,
+                    generate=get_services().llm.generate,
+                    model=settings.PLANNER_MODEL,
                 )
 
                 yield (
@@ -1545,6 +1555,17 @@ async def generate_stream(
 # ----------------------------
 # Metrics
 # ----------------------------
+
+
+@router.get("/assistant/notifications")
+def assistant_notifications():
+    """Fired reminders / scheduled research not yet seen by the user."""
+    return {"notifications": get_assistant().store.drain_outbox()}
+
+
+@router.get("/assistant/reminders")
+def assistant_reminders():
+    return {"reminders": get_assistant().store.pending()}
 
 
 @router.get("/metrics")

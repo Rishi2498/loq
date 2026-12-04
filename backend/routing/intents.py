@@ -19,4 +19,14 @@ class Intent(str, Enum):
 
     ARCHITECTURE = "architecture"
 
+    # Assistant intents: handled in the same conversation as chat,
+    # never by the coding pipeline.
+    REMINDER = "reminder"
+
+    MEMORY = "memory"
+
+    RESEARCH = "research"
+
+    INTEGRATION = "integration"
+
     UNKNOWN = "unknown"
