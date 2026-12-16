@@ -5,11 +5,13 @@ Every operation is scoped by ``user_id`` to enforce ownership boundaries.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import uuid4
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from assistant import models
@@ -614,5 +616,250 @@ def list_subtasks(
     if plan is None:
         return []
     return list(plan.subtasks)
+
+
+# ---------------------------------------------------------------------------
+# Memory extraction jobs / proposals (M13.5)
+# ---------------------------------------------------------------------------
+
+MEMORY_EXTRACTION_JOB_STATUSES = {
+    "pending",
+    "running",
+    "done",
+    "failed",
+    "dead",
+    "skipped",
+}
+MEMORY_PROPOSAL_STATUSES = {"pending", "accepted", "rejected"}
+
+
+def _normalize_memory_text(value: str) -> str:
+    return " ".join((value or "").strip().lower().split())
+
+
+def memory_extraction_request_key(
+    *,
+    user_id: str,
+    source_message_id: Optional[str],
+    conversation_text: str,
+) -> str:
+    """Deterministic idempotency key for an extraction request.
+
+    Uses normalized text + stable identifiers; does not log content.
+    """
+    basis = "|".join(
+        [
+            user_id or "",
+            source_message_id or "",
+            _normalize_memory_text(conversation_text),
+        ]
+    )
+    return hashlib.sha256(basis.encode("utf-8")).hexdigest()
+
+
+def memory_proposal_content_hash(*, category: str, content: str) -> str:
+    category_norm = (category or "important_fact").strip().lower()
+    return hashlib.sha256(
+        f"{category_norm}|{_normalize_memory_text(content)}".encode("utf-8")
+    ).hexdigest()
+
+
+def get_memory_extraction_job(
+    db: Session, user_id: str, job_id: str
+) -> Optional[models.MemoryExtractionJob]:
+    return (
+        db.query(models.MemoryExtractionJob)
+        .filter(
+            models.MemoryExtractionJob.id == job_id,
+            models.MemoryExtractionJob.user_id == user_id,
+        )
+        .first()
+    )
+
+
+def get_memory_extraction_job_by_request_key(
+    db: Session, user_id: str, request_key: str
+) -> Optional[models.MemoryExtractionJob]:
+    return (
+        db.query(models.MemoryExtractionJob)
+        .filter(
+            models.MemoryExtractionJob.user_id == user_id,
+            models.MemoryExtractionJob.request_key == request_key,
+        )
+        .first()
+    )
+
+
+def enqueue_memory_extraction_job(
+    db: Session,
+    *,
+    user_id: str,
+    conversation_text: str,
+    session_id: Optional[str] = None,
+    source_message_id: Optional[str] = None,
+    request_key: Optional[str] = None,
+    commit: bool = True,
+) -> tuple[models.MemoryExtractionJob, bool]:
+    """Create or return an owner-scoped extraction job.
+
+    Returns ``(job, created)``. When ``commit=False`` the row is only
+    flushed so callers can participate in an outer transaction.
+    """
+    text = (conversation_text or "").strip()
+    if not text:
+        raise ValueError("conversation_text is required")
+    key = request_key or memory_extraction_request_key(
+        user_id=user_id,
+        source_message_id=source_message_id,
+        conversation_text=text,
+    )
+    existing = get_memory_extraction_job_by_request_key(db, user_id, key)
+    if existing is not None:
+        return existing, False
+
+    job = models.MemoryExtractionJob(
+        id=uuid4().hex,
+        user_id=user_id,
+        session_id=session_id,
+        source_message_id=source_message_id,
+        request_key=key,
+        conversation_text=text,
+        status="pending",
+        attempts=0,
+        max_attempts=3,
+        next_run_at=datetime.now(timezone.utc),
+    )
+    db.add(job)
+    try:
+        if commit:
+            db.commit()
+        else:
+            # Savepoint prevents a uniqueness race from rolling back caller work.
+            nested = db.begin_nested()
+            try:
+                db.flush()
+                nested.commit()
+            except IntegrityError:
+                nested.rollback()
+                existing = get_memory_extraction_job_by_request_key(db, user_id, key)
+                if existing is None:
+                    raise
+                return existing, False
+            return job, True
+    except IntegrityError:
+        db.rollback()
+        existing = get_memory_extraction_job_by_request_key(db, user_id, key)
+        if existing is None:
+            raise
+        return existing, False
+
+    db.refresh(job)
+    return job, True
+
+
+def create_memory_proposal_items(
+    db: Session,
+    *,
+    user_id: str,
+    job_id: str,
+    proposals: list[dict],
+    session_id: Optional[str] = None,
+    source_message_id: Optional[str] = None,
+    commit: bool = True,
+) -> list[models.MemoryProposalItem]:
+    """Persist pending proposal rows for an owner-scoped job.
+
+    Never creates :class:`PersonalMemory`. Dedupes by (job_id, content_hash).
+    """
+    job = get_memory_extraction_job(db, user_id, job_id)
+    if job is None:
+        raise ValueError("Memory extraction job not found")
+
+    created: list[models.MemoryProposalItem] = []
+    seen_hashes: set[str] = set()
+    for proposal in proposals:
+        content = str(proposal.get("content") or "").strip()
+        if not content:
+            continue
+        category = str(proposal.get("category") or "important_fact")
+        if category not in VALID_MEMORY_CATEGORIES:
+            category = "important_fact"
+        content_hash = memory_proposal_content_hash(category=category, content=content)
+        if content_hash in seen_hashes:
+            continue
+        seen_hashes.add(content_hash)
+        existing = (
+            db.query(models.MemoryProposalItem)
+            .filter(
+                models.MemoryProposalItem.job_id == job.id,
+                models.MemoryProposalItem.content_hash == content_hash,
+            )
+            .first()
+        )
+        if existing is not None:
+            if existing.user_id != user_id:
+                continue
+            created.append(existing)
+            continue
+        item = models.MemoryProposalItem(
+            id=uuid4().hex,
+            user_id=user_id,
+            job_id=job.id,
+            session_id=session_id or job.session_id,
+            source_message_id=source_message_id or job.source_message_id,
+            category=category,
+            content=content,
+            source_reference=proposal.get("source_reference") or job.source_message_id,
+            importance_score=int(proposal.get("importance_score") or 5),
+            confidence_score=int(proposal.get("confidence_score") or 5),
+            reason=proposal.get("reason"),
+            content_hash=content_hash,
+            status="pending",
+        )
+        db.add(item)
+        created.append(item)
+
+    if commit:
+        db.commit()
+        for item in created:
+            db.refresh(item)
+    else:
+        db.flush()
+    return created
+
+
+def list_memory_proposal_items(
+    db: Session,
+    user_id: str,
+    *,
+    status: Optional[str] = None,
+    job_id: Optional[str] = None,
+    limit: int = 50,
+) -> list[models.MemoryProposalItem]:
+    query = db.query(models.MemoryProposalItem).filter(
+        models.MemoryProposalItem.user_id == user_id,
+    )
+    if status:
+        query = query.filter(models.MemoryProposalItem.status == status)
+    if job_id:
+        query = query.filter(models.MemoryProposalItem.job_id == job_id)
+    return (
+        query.order_by(models.MemoryProposalItem.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+def get_memory_proposal_item(
+    db: Session, user_id: str, proposal_id: str
+) -> Optional[models.MemoryProposalItem]:
+    return (
+        db.query(models.MemoryProposalItem)
+        .filter(
+            models.MemoryProposalItem.id == proposal_id,
+            models.MemoryProposalItem.user_id == user_id,
+        )
+        .first()
+    )
 
 

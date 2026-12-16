@@ -161,6 +161,11 @@ class MemoryExtractionService:
             existing = crud.list_memories(db, user_id, active_only=True, limit=200)
             existing_contents = [m.content for m in existing]
 
+        # Local heuristic first: skip the extra LLM call when there is no durable
+        # personal fact worth proposing. Keeps default chat path fast.
+        if not self._looks_memory_worthy(conversation_text):
+            return []
+
         try:
             raw = self.llm.generate(
                 model=settings.DEFAULT_MODEL,
@@ -176,6 +181,7 @@ class MemoryExtractionService:
                 json_mode=True,
                 json_schema=EXTRACTION_JSON_SCHEMA,
                 temperature=0.2,
+                think=False,
             )
         except Exception:
             # LLM failure must not break conversation; return no proposals.
@@ -211,6 +217,26 @@ class MemoryExtractionService:
             return []
 
         return proposals
+
+    @staticmethod
+    def _looks_memory_worthy(text: str) -> bool:
+        t = (text or "").strip()
+        low = t.lower()
+        if len(low) < 12:
+            return False
+        transient = (
+            "hello", "hi", "hey", "thanks", "thank you", "ok", "okay", "pong",
+            "how are you", "good morning", "good night", "bye", "sure", "yes", "no",
+        )
+        if low.rstrip("!.") in transient:
+            return False
+        cues = (
+            "my name", "i am ", "i'm ", "i live", "i work", "i prefer", "i like",
+            "i dislike", "i want", "my goal", "remind me", "my project", "call me",
+            "i use ", "favorite", "favourite", "i need", "always ", "never ",
+            "email", "phone", "birthday", "located",
+        )
+        return any(cue in low for cue in cues)
 
     @staticmethod
     def _same_fact(candidate: str, existing: list[str]) -> bool:

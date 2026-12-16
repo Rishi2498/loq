@@ -32,12 +32,17 @@ from sqlalchemy.orm import Session
 
 from assistant import crud, models
 from assistant.db import get_db
+from assistant.memory.extraction import MemoryExtractionService
 from config.settings import settings
 
 logger = logging.getLogger("LoqAI.Assistant.Scheduler")
 
 #: Statuses that still need the scheduler's attention.
 CLAIMABLE_STATUSES = ("scheduled", "snoozed")
+MEMORY_EXTRACTION_CLAIMABLE_STATUSES = ("pending", "failed")
+MEMORY_EXTRACTION_STALE_CLAIM_SECONDS = 600
+MEMORY_EXTRACTION_BATCH_SIZE = 10
+MEMORY_EXTRACTION_MAX_ATTEMPTS = 3
 
 
 def process_due_reminders(
@@ -127,6 +132,177 @@ def _mark_failed(db: Session, reminder: models.PersonalReminder, exc: Exception)
         logger.error("Could not mark reminder %s failed", reminder.id, exc_info=True)
 
 
+def process_due_memory_extraction_jobs(
+    db: Session,
+    now: datetime | None = None,
+    batch_size: int = MEMORY_EXTRACTION_BATCH_SIZE,
+) -> dict:
+    """Claim and run due memory extraction jobs, persisting pending proposals.
+
+    Never creates :class:`PersonalMemory`; results are proposal rows only.
+    Idempotent: re-running a job does not duplicate proposals because
+    ``create_memory_proposal_items`` dedupes by (job_id, content_hash).
+
+    Claiming is atomic: the row is flipped to ``status='running'`` with a
+    guarded UPDATE (rowcount check) that also verifies ``attempts < max_attempts``
+    and owner scope. Stale running jobs (claimed_at older than
+    ``MEMORY_EXTRACTION_STALE_CLAIM_SECONDS``) are reclaimed to ``pending``
+    so a dead worker cannot block a job forever.
+
+    Returns counts so callers and tests can assert behaviour without
+    wall-clock waits.
+    """
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    cutoff = now - timedelta(seconds=MEMORY_EXTRACTION_STALE_CLAIM_SECONDS)
+
+    # Reclaim stale running jobs so they can be retried by another worker.
+    reclaimed = (
+        db.query(models.MemoryExtractionJob)
+        .filter(
+            models.MemoryExtractionJob.status == "running",
+            models.MemoryExtractionJob.claimed_at.isnot(None),
+            models.MemoryExtractionJob.claimed_at <= cutoff,
+        )
+        .update(
+            {
+                "status": "pending",
+                "claimed_at": None,
+                "updated_at": now,
+            },
+            synchronize_session=False,
+        )
+    )
+    if reclaimed:
+        db.commit()
+
+    candidates = (
+        db.query(models.MemoryExtractionJob)
+        .filter(
+            models.MemoryExtractionJob.status.in_(MEMORY_EXTRACTION_CLAIMABLE_STATUSES),
+            models.MemoryExtractionJob.next_run_at.isnot(None),
+            models.MemoryExtractionJob.next_run_at <= now,
+            models.MemoryExtractionJob.attempts < models.MemoryExtractionJob.max_attempts,
+        )
+        .order_by(models.MemoryExtractionJob.next_run_at.asc())
+        .limit(batch_size)
+        .all()
+    )
+    processed = 0
+    failed = 0
+    proposals_created = 0
+    for job in candidates:
+        claimed = (
+            db.query(models.MemoryExtractionJob)
+            .filter(
+                models.MemoryExtractionJob.id == job.id,
+                models.MemoryExtractionJob.user_id == job.user_id,
+                models.MemoryExtractionJob.status.in_(MEMORY_EXTRACTION_CLAIMABLE_STATUSES),
+                models.MemoryExtractionJob.attempts < models.MemoryExtractionJob.max_attempts,
+            )
+            .update(
+                {
+                    "status": "running",
+                    "claimed_at": now,
+                    "updated_at": now,
+                },
+                synchronize_session=False,
+            )
+        )
+        if not claimed:
+            continue
+
+        try:
+            extractor = MemoryExtractionService()
+            proposals = extractor.extract(
+                user_id=job.user_id,
+                conversation_text=job.conversation_text,
+                session_id=job.session_id,
+                db=db,
+            )
+            proposal_dicts = [
+                {
+                    "category": p.category,
+                    "content": p.content,
+                    "source_reference": p.source_reference,
+                    "importance_score": p.importance_score,
+                    "confidence_score": p.confidence_score,
+                    "reason": p.reason,
+                }
+                for p in proposals
+            ]
+            if proposal_dicts:
+                created = crud.create_memory_proposal_items(
+                    db,
+                    user_id=job.user_id,
+                    job_id=job.id,
+                    session_id=job.session_id,
+                    source_message_id=job.source_message_id,
+                    proposals=proposal_dicts,
+                    commit=True,
+                )
+                proposals_created += len(created)
+
+            db.query(models.MemoryExtractionJob).filter(
+                models.MemoryExtractionJob.id == job.id,
+                models.MemoryExtractionJob.user_id == job.user_id,
+            ).update(
+                {
+                    "status": "done",
+                    "completed_at": now,
+                    "claimed_at": None,
+                    "updated_at": now,
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+            processed += 1
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            error = str(exc)[:500]
+            new_attempts = (job.attempts or 0) + 1
+            max_attempts = job.max_attempts or MEMORY_EXTRACTION_MAX_ATTEMPTS
+            if new_attempts >= max_attempts:
+                db.query(models.MemoryExtractionJob).filter(
+                    models.MemoryExtractionJob.id == job.id,
+                    models.MemoryExtractionJob.user_id == job.user_id,
+                ).update(
+                    {
+                        "status": "failed",
+                        "attempts": new_attempts,
+                        "last_error": error,
+                        "claimed_at": None,
+                        "updated_at": now,
+                    },
+                    synchronize_session=False,
+                )
+            else:
+                db.query(models.MemoryExtractionJob).filter(
+                    models.MemoryExtractionJob.id == job.id,
+                    models.MemoryExtractionJob.user_id == job.user_id,
+                ).update(
+                    {
+                        "status": "pending",
+                        "attempts": new_attempts,
+                        "last_error": error,
+                        "claimed_at": None,
+                        "next_run_at": now + timedelta(seconds=MEMORY_EXTRACTION_STALE_CLAIM_SECONDS),
+                        "updated_at": now,
+                    },
+                    synchronize_session=False,
+                )
+            db.commit()
+            failed += 1
+
+    return {
+        "reclaimed": reclaimed,
+        "processed": processed,
+        "failed": failed,
+        "proposals_created": proposals_created,
+    }
+
+
 class ReminderScheduler:
     """Async polling loop; the DB stays the source of truth."""
 
@@ -140,7 +316,10 @@ class ReminderScheduler:
         """One scan, usable from any thread."""
         db = next(get_db())
         try:
-            return process_due_reminders(db)
+            return {
+                "reminders": process_due_reminders(db),
+                "memory_extraction": process_due_memory_extraction_jobs(db),
+            }
         finally:
             db.close()
 

@@ -336,3 +336,66 @@ class PersonalMemory(Base):
     is_active = Column(Integer, default=1)  # boolean
     is_deleted = Column(Integer, default=0)  # boolean soft-delete flag
 
+
+class MemoryExtractionJob(Base):
+    """Durable, owner-scoped job for async memory extraction.
+
+    Stores only the minimum text snapshot needed for extraction. The
+    ``request_key`` is an idempotency key so duplicate enqueue attempts
+    for the same owner/request do not create duplicate jobs.
+    """
+
+    __tablename__ = "memory_extraction_jobs"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    session_id = Column(String, index=True, nullable=True)
+    source_message_id = Column(String, index=True, nullable=True)
+    request_key = Column(String, nullable=False)
+    conversation_text = Column(Text, nullable=False)
+    status = Column(String, nullable=False, default="pending", index=True)  # pending|running|done|failed|dead|skipped
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=3)
+    next_run_at = Column(UTCDateTime, nullable=True, index=True)
+    claimed_at = Column(UTCDateTime, nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, onupdate=func.now())
+    completed_at = Column(UTCDateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_key", name="uq_memory_extraction_job_request"),
+    )
+
+
+class MemoryProposalItem(Base):
+    """A pending memory proposal awaiting explicit user review.
+
+    Rows are created only by extraction workers and never auto-converted
+    into :class:`PersonalMemory`. Owner scope is enforced on every query.
+    """
+
+    __tablename__ = "memory_proposal_items"
+
+    id = Column(String, primary_key=True, default=_new_id)
+    user_id = Column(String, index=True, nullable=False)
+    job_id = Column(String, ForeignKey("memory_extraction_jobs.id"), index=True, nullable=False)
+    session_id = Column(String, index=True, nullable=True)
+    source_message_id = Column(String, index=True, nullable=True)
+    category = Column(String, nullable=False, default="important_fact")
+    content = Column(Text, nullable=False)
+    source_reference = Column(String, nullable=True)
+    importance_score = Column(Integer, default=5)
+    confidence_score = Column(Integer, default=5)
+    reason = Column(Text, nullable=True)
+    content_hash = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending", index=True)  # pending|accepted|rejected
+    resolved_at = Column(UTCDateTime, nullable=True)
+    accepted_memory_id = Column(String, nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("job_id", "content_hash", name="uq_memory_proposal_job_content"),
+    )
+
