@@ -166,7 +166,7 @@ class UnreadCountResponse(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1)
     session_id: Optional[str] = None
-    mode: str = Field(default="personal", description="personal | developer")
+    mode: str = Field(default="auto", description="auto | personal | developer")
 
 
 class ChatResponse(BaseModel):
@@ -180,6 +180,7 @@ class ChatResponse(BaseModel):
     plan: Optional[dict] = None
     clarification_needed: bool = False
     clarification_question: Optional[str] = None
+    self_evolution_operation: Optional[dict] = None
 
 
 # ---------------------------------------------------------------------------
@@ -280,6 +281,30 @@ class MemoryReviewRequest(BaseModel):
     confidence_score: Optional[int] = Field(default=None, ge=1, le=10)
 
 
+class MemoryProposalItemResponse(BaseModel):
+    id: str
+    user_id: str
+    job_id: str
+    session_id: Optional[str] = None
+    source_message_id: Optional[str] = None
+    category: str
+    content: str
+    source_reference: Optional[str] = None
+    importance_score: int
+    confidence_score: int
+    reason: Optional[str] = None
+    status: str
+    resolved_at: Optional[datetime] = None
+    accepted_memory_id: Optional[str] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MemoryProposalReviewRequest(BaseModel):
+    action: str = Field(..., description="accept | reject")
+
+
 # ---------------------------------------------------------------------------
 # Tool planning and execution
 # ---------------------------------------------------------------------------
@@ -299,6 +324,7 @@ class ToolPlanRequest(BaseModel):
     steps: list[ToolPlanStepRequest] = Field(default_factory=list)
     clarification_needed: bool = False
     clarification_question: Optional[str] = None
+    self_evolution_operation: Optional[dict] = None
 
 
 class ToolPlanResponse(BaseModel):
@@ -316,6 +342,7 @@ class PlanAndExecuteRequest(BaseModel):
         default=True,
         description="Automatically execute read-only steps without approval prompt",
     )
+    plan: Optional[ToolPlanRequest] = None
 
 
 class PlanAndExecuteResponse(BaseModel):

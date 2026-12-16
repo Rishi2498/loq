@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from assistant import models
+from assistant.memory.extraction import contains_secret
 from assistant.schemas import NoteCreate, NoteUpdate, TaskCreate, TaskUpdate
 
 
@@ -817,7 +818,24 @@ def create_memory_proposal_items(
             status="pending",
         )
         db.add(item)
-        created.append(item)
+        # Flush each item under a savepoint so a concurrent unique-constraint
+        # conflict on (job_id, content_hash) is detected and handled without
+        # losing unrelated transaction work already in the session.
+        try:
+            nested = db.begin_nested()
+            db.flush()
+            nested.commit()
+            created.append(item)
+        except IntegrityError:
+            nested.rollback()
+            db.expunge(item)
+            existing = (
+                db.query(models.MemoryProposalItem)
+                .filter_by(job_id=job.id, content_hash=content_hash)
+                .first()
+            )
+            if existing is not None and existing.user_id == user_id:
+                created.append(existing)
 
     if commit:
         db.commit()
@@ -861,5 +879,120 @@ def get_memory_proposal_item(
         )
         .first()
     )
+
+
+def accept_memory_proposal(
+    db: Session, user_id: str, proposal_id: str
+) -> Optional[models.PersonalMemory]:
+    """Accept a pending memory proposal, creating a PersonalMemory.
+
+    Idempotent: re-accepting an already-accepted proposal returns the
+    existing memory without creating a duplicate.
+    """
+    proposal = get_memory_proposal_item(db, user_id, proposal_id)
+    if proposal is None:
+        return None
+    if proposal.status != "pending":
+        # Already resolved: return the existing accepted memory if any.
+        if proposal.status == "accepted" and proposal.accepted_memory_id:
+            return crud_get_memory(db, user_id, proposal.accepted_memory_id)
+        return None
+
+    # Check for secret content before storing.
+    if contains_secret(proposal.content or ""):
+        proposal.status = "rejected"
+        proposal.resolved_at = datetime.now(timezone.utc)
+        db.commit()
+        return None
+
+    memory = models.PersonalMemory(
+        user_id=user_id,
+        category=proposal.category or "important_fact",
+        content=proposal.content,
+        source_reference=proposal.source_reference,
+        importance_score=proposal.importance_score or 5,
+        confidence_score=proposal.confidence_score or 5,
+    )
+    db.add(memory)
+    db.flush()
+
+    proposal.status = "accepted"
+    proposal.resolved_at = datetime.now(timezone.utc)
+    proposal.accepted_memory_id = memory.id
+    db.commit()
+    db.refresh(memory)
+    return memory
+
+
+def reject_memory_proposal(
+    db: Session, user_id: str, proposal_id: str
+) -> bool:
+    """Reject a pending memory proposal. Never creates a PersonalMemory.
+
+    Idempotent: re-rejecting an already-rejected proposal returns True.
+    """
+    proposal = get_memory_proposal_item(db, user_id, proposal_id)
+    if proposal is None:
+        return False
+    if proposal.status != "pending":
+        return proposal.status == "rejected"
+
+    proposal.status = "rejected"
+    proposal.resolved_at = datetime.now(timezone.utc)
+    db.commit()
+    return True
+
+
+def crud_get_memory(
+    db: Session, user_id: str, memory_id: str
+) -> Optional[models.PersonalMemory]:
+    """Owner-scoped memory getter used internally by accept_memory_proposal."""
+    return (
+        db.query(models.PersonalMemory)
+        .filter(
+            models.PersonalMemory.id == memory_id,
+            models.PersonalMemory.user_id == user_id,
+            models.PersonalMemory.is_deleted == 0,
+        )
+        .first()
+    )
+
+
+def create_memory_proposals_notification(
+    db: Session, user_id: str, title: str = "Memory proposals ready"
+) -> Optional[models.Notification]:
+    """Create a notification that memory proposals are ready for review.
+
+    Idempotent: skips (returns None) when an unread memory_proposals
+    notification already exists for this user, preventing duplicate
+    notifications on retries. A database-level partial unique index on
+    (user_id, type) WHERE read_at IS NULL AND type = 'memory_proposals'
+    provides backstop coordination for concurrent workers; concurrent
+    creations that hit the constraint are treated as idempotent skips.
+    """
+    existing = (
+        db.query(models.Notification)
+        .filter(
+            models.Notification.user_id == user_id,
+            models.Notification.type == "memory_proposals",
+            models.Notification.read_at.is_(None),
+        )
+        .first()
+    )
+    if existing is not None:
+        return None
+    try:
+        return create_notification(
+            db,
+            user_id,
+            title=title,
+            body="New memory extraction proposals are ready for your review.",
+            type="memory_proposals",
+        )
+    except IntegrityError:
+        # Another worker created the notification first; treat as idempotent
+        # skip. Roll back the failed insert so the session stays usable.
+        db.rollback()
+        return None
 
 

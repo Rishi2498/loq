@@ -1,4 +1,4 @@
-"""FastAPI routes for the Personal Assistant Mode.
+﻿"""FastAPI routes for the Personal Assistant Mode.
 
 Mounted under ``/api/assistant``. Developer Mode routes under ``/api``
 are unchanged.
@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from assistant import conversation as convo_crud
@@ -37,6 +38,7 @@ from assistant.schemas import (
     AssistantHealth,
     MemoryCreate, MemoryUpdate, MemoryResponse, MemorySearchRequest,
     MemoryExtractionResponse, MemoryReviewRequest,
+    MemoryProposalItemResponse, MemoryProposalReviewRequest,
     ToolPlanResponse, PlanAndExecuteRequest, PlanAndExecuteResponse,
     ExecutionHistoryResponse, PendingApprovalResponse, ToolPlanStepRequest,
     ReminderCreate, ReminderResponse, ReminderSnooze, NotificationResponse,
@@ -48,6 +50,7 @@ from assistant.security import current_user_id
 from assistant.timeparse import resolve_due_at
 from assistant.tools import registry as tool_registry
 from config.settings import settings
+import services.service_container as _service_container
 
 router = APIRouter(prefix="/api/assistant", tags=["Assistant"])
 
@@ -172,6 +175,205 @@ def chat(
         plan=result.get("plan"),
         clarification_needed=bool(result.get("clarification_needed", False)),
         clarification_question=result.get("clarification_question"),
+        self_evolution_operation=result.get("self_evolution_operation"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Streaming personal chat
+#
+# Streams LLM tokens to the client as they arrive via SSE ``chat_delta``
+# frames, followed by a single ``completed`` frame. Conversation history
+# and memory extraction are persisted once the stream finishes, exactly
+# as the blocking /chat endpoint does. This keeps the UI responsive: the
+# first token is shown as soon as the model produces it, not after the
+# whole response is synthesized.
+# ---------------------------------------------------------------------------
+
+@router.post("/chat/stream")
+async def chat_stream(
+    data: ChatRequest,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Stream a personal chat reply token-by-token via SSE."""
+    import time as _time
+    t0 = _time.perf_counter()
+    t = {"request_received_s": 0.0}
+
+    session_id = data.session_id or ""
+
+    # Resolve/create the session up front so history is available.
+    t_auth_db = _time.perf_counter()
+    if session_id:
+        session = convo_crud.get_session(db, user_id, session_id)
+        if session is None:
+            session = convo_crud.create_session(
+                db, user_id, type("SC", (), {"title": None})()
+            )
+    else:
+        session = convo_crud.create_session(
+            db, user_id, type("SC", (), {"title": None})()
+        )
+
+    # Persist the user message immediately.
+    convo_crud.add_message(
+        db, user_id, session.id,
+        type("MC", (), {"role": "user", "content": data.message, "created_at": None})(),
+    )
+    t["session_and_user_msg_s"] = round(_time.perf_counter() - t_auth_db, 3)
+
+    # Retrieve relevant personal memories (owner-scoped).
+    t_mem = _time.perf_counter()
+    memories = MemoryRetrievalService().retrieve(user_id, data.message, db=db)
+    memory_context = MemoryRetrievalService().format_for_prompt(memories)
+    t["memory_retrieval_s"] = round(_time.perf_counter() - t_mem, 3)
+
+    system_prompt = (
+        "You are LOQ, one unified assistant. Reply conversationally and briefly. "
+        "If the request needs code, tools, or execution, say it should use the "
+        "governed workflow; never claim those capabilities do not exist."
+    )
+    if memory_context:
+        system_prompt = system_prompt + "\n\n" + memory_context + "\n"
+
+    # Load conversation history for the LLM.
+    t_hist = _time.perf_counter()
+    messages = convo_crud.get_messages(db, user_id, session.id, limit=50)
+    history: list[dict] = [
+        {"role": m.role, "content": m.content} for m in messages[:-1]
+    ]
+    t["history_load_s"] = round(_time.perf_counter() - t_hist, 3)
+
+    llm = _service_container.get_services().llm
+    t["pre_stream_total_s"] = round(_time.perf_counter() - t0, 3)
+
+    async def stream_tokens():
+        reply_parts: list[str] = []
+        first_delta_s = None
+
+        # Send an accepted frame so the client knows the stream started.
+        yield (
+            "data:"
+            + __import__("json").dumps(
+                {
+                    "event": "accepted",
+                    "session_id": session.id,
+                    "mode": "personal",
+                    "intent": "personal_chat",
+                    "timings": t,
+                }
+            )
+            + "\n\n"
+        )
+
+        try:
+            t_ollama_start = _time.perf_counter()
+            for chunk in llm.generate_stream(
+                model=settings.DEFAULT_MODEL,
+                system_prompt=system_prompt,
+                user_prompt=data.message,
+                history=history,
+                temperature=0.4,
+                think=False,
+            ):
+                if not chunk:
+                    continue
+                if first_delta_s is None:
+                    first_delta_s = round(_time.perf_counter() - t0, 3)
+                    t["ollama_request_to_first_token_s"] = round(_time.perf_counter() - t_ollama_start, 3)
+                    t["first_api_delta_s"] = first_delta_s
+                reply_parts.append(chunk)
+                yield (
+                    "data:"
+                    + __import__("json").dumps(
+                        {
+                            "event": "chat_delta",
+                            "session_id": session.id,
+                            "data": {"delta": chunk},
+                        }
+                    )
+                    + "\n\n"
+                )
+        except Exception as exc:  # noqa: BLE001
+            yield (
+                "data:"
+                + __import__("json").dumps(
+                    {
+                        "event": "error",
+                        "session_id": session.id,
+                        "message": str(exc),
+                        "timings": t,
+                    }
+                )
+                + "\n\n"
+            )
+            return
+
+        reply = "".join(reply_parts)
+
+        # Persist assistant reply before extraction/completion (durability).
+        t_post = _time.perf_counter()
+        convo_crud.add_message(
+            db, user_id, session.id,
+            type("MC", (), {"role": "assistant", "content": reply, "created_at": None})(),
+        )
+        db.commit()
+        t["assistant_persist_s"] = round(_time.perf_counter() - t_post, 3)
+
+        t_extract = _time.perf_counter()
+        proposals = MemoryExtractionService().extract(
+            user_id=user_id,
+            conversation_text=f"User: {data.message}\nAssistant: {reply}",
+            session_id=session.id,
+            db=db,
+        )
+        t["memory_extraction_s"] = round(_time.perf_counter() - t_extract, 3)
+        t["total_s"] = round(_time.perf_counter() - t0, 3)
+
+        yield (
+            "data:"
+            + __import__("json").dumps(
+                {
+                    "event": "completed",
+                    "success": True,
+                    "session_id": session.id,
+                    "mode": "personal",
+                    "intent": "personal_chat",
+                    "data": {
+                        "message": reply,
+                        "session_id": session.id,
+                        "memories_used": [
+                            {
+                                "id": m.id,
+                                "category": m.category,
+                                "content": m.content,
+                                "importance_score": m.importance_score,
+                                "confidence_score": m.confidence_score,
+                            }
+                            for m in memories
+                        ],
+                        "memory_proposals": [
+                            {
+                                "category": p.category,
+                                "content": p.content,
+                                "source_reference": p.source_reference,
+                                "importance_score": p.importance_score,
+                                "confidence_score": p.confidence_score,
+                                "reason": p.reason,
+                            }
+                            for p in proposals
+                        ],
+                        "timings": t,
+                    },
+                }
+            )
+            + "\n\n"
+        )
+
+    return StreamingResponse(
+        stream_tokens(),
+        media_type="text/event-stream",
     )
 
 
@@ -429,20 +631,29 @@ async def execute_plan(
     a pending approval that the client must confirm via
     ``/api/assistant/approvals/{id}/approve`` before execution.
     """
-    # Retrieve relevant memories for planning context.
-    memories = _executor.retriever.retrieve(user_id, data.message, db=db)
-    memory_dicts = [
-        {
-            "id": m.id,
-            "category": m.category,
-            "content": m.content,
-            "importance_score": m.importance_score,
-            "confidence_score": m.confidence_score,
-        }
-        for m in memories
-    ]
+    if data.plan is not None:
+        plan = ToolPlan(
+            intent=data.plan.intent,
+            explanation=data.plan.explanation,
+            steps=[ToolPlanStep(**s.model_dump()) for s in data.plan.steps],
+            clarification_needed=data.plan.clarification_needed,
+            clarification_question=data.plan.clarification_question,
+        )
+    else:
+        # Retrieve relevant memories for planning context.
+        memories = _executor.retriever.retrieve(user_id, data.message, db=db)
+        memory_dicts = [
+            {
+                "id": m.id,
+                "category": m.category,
+                "content": m.content,
+                "importance_score": m.importance_score,
+                "confidence_score": m.confidence_score,
+            }
+            for m in memories
+        ]
 
-    plan = _planner.plan(user_id, data.message, memory_dicts)
+        plan = _planner.plan(user_id, data.message, memory_dicts)
 
     # If clarification is needed, return without executing.
     if plan.clarification_needed:
@@ -847,6 +1058,57 @@ def list_memories(
         db, user_id, category=category, active_only=True, limit=limit
     )
     return [MemoryResponse.model_validate(m) for m in memories]
+
+
+# ---------------------------------------------------------------------------
+# Memory proposal review (M13.5C)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/memories/proposals", response_model=list[MemoryProposalItemResponse])
+def list_memory_proposals(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+    status: Optional[str] = "pending",
+    limit: int = 50,
+) -> list[MemoryProposalItemResponse]:
+    """List owner-scoped memory proposals awaiting review."""
+    proposals = crud.list_memory_proposal_items(
+        db, user_id, status=status, limit=limit
+    )
+    return [MemoryProposalItemResponse.model_validate(p) for p in proposals]
+
+
+@router.post(
+    "/memories/proposals/{proposal_id}/accept",
+    response_model=MemoryResponse,
+)
+def accept_memory_proposal_route(
+    proposal_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryResponse:
+    """Accept a pending memory proposal, creating a PersonalMemory."""
+    memory = crud.accept_memory_proposal(db, user_id, proposal_id)
+    if memory is None:
+        raise HTTPException(status_code=404, detail="Proposal not found or already resolved")
+    return MemoryResponse.model_validate(memory)
+
+
+@router.post(
+    "/memories/proposals/{proposal_id}/reject",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def reject_memory_proposal_route(
+    proposal_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Reject a pending memory proposal. No memory is created."""
+    ok = crud.reject_memory_proposal(db, user_id, proposal_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Proposal not found or already resolved")
+    return None
 
 
 @router.get("/memories/{memory_id}", response_model=MemoryResponse)

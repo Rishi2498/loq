@@ -1,7 +1,7 @@
-"""Database-backed reminder scheduler.
+﻿"""Database-backed reminder and research scheduler.
 
 Design (deliberately dependency-free):
-  * The database is the source of truth — the scheduler only scans
+  * The database is the source of truth â€” the scheduler only scans
     ``personal_reminders`` for rows whose ``due_at`` has passed, so
     reminders survive restarts and multiple workers (API process and
     standalone ``python -m assistant.scheduler``) share one queue.
@@ -25,20 +25,26 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
-from datetime import datetime, timezone
+import secrets
+from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from assistant import crud, models
+from assistant import crud, models, research
 from assistant.db import get_db
 from assistant.memory.extraction import MemoryExtractionService
+from assistant.crud import create_memory_proposals_notification
 from config.settings import settings
 
 logger = logging.getLogger("LoqAI.Assistant.Scheduler")
 
 #: Statuses that still need the scheduler's attention.
 CLAIMABLE_STATUSES = ("scheduled", "snoozed")
+RESEARCH_CLAIMABLE_STATUSES = ("scheduled",)
+RESEARCH_STALE_CLAIM_SECONDS = 600
 MEMORY_EXTRACTION_CLAIMABLE_STATUSES = ("pending", "failed")
 MEMORY_EXTRACTION_STALE_CLAIM_SECONDS = 600
 MEMORY_EXTRACTION_BATCH_SIZE = 10
@@ -130,6 +136,146 @@ def _mark_failed(db: Session, reminder: models.PersonalReminder, exc: Exception)
     except Exception:  # noqa: BLE001
         db.rollback()
         logger.error("Could not mark reminder %s failed", reminder.id, exc_info=True)
+
+
+def process_due_research(
+    db: Session,
+    now: datetime | None = None,
+    batch_size: int = 20,
+) -> dict:
+    """Run due research schedules through the existing brief service."""
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    cutoff = now - timedelta(seconds=RESEARCH_STALE_CLAIM_SECONDS)
+
+    reclaimed = (
+        db.query(research.ResearchSchedule)
+        .filter(
+            research.ResearchSchedule.status == "running",
+            research.ResearchSchedule.claimed_at.isnot(None),
+            research.ResearchSchedule.claimed_at <= cutoff,
+        )
+        .update(
+            {
+                "status": "scheduled",
+                "claimed_at": None,
+                "updated_at": now,
+            },
+            synchronize_session=False,
+        )
+    )
+    if reclaimed:
+        db.commit()
+
+    candidates = (
+        db.query(research.ResearchSchedule)
+        .filter(
+            research.ResearchSchedule.status.in_(RESEARCH_CLAIMABLE_STATUSES),
+            research.ResearchSchedule.due_at <= now,
+        )
+        .order_by(research.ResearchSchedule.due_at.asc())
+        .limit(batch_size)
+        .all()
+    )
+    executed = 0
+    failed = 0
+    for schedule in candidates:
+        due_at = schedule.due_at
+        claimed = (
+            db.query(research.ResearchSchedule)
+            .filter(
+                research.ResearchSchedule.id == schedule.id,
+                research.ResearchSchedule.status == "scheduled",
+                research.ResearchSchedule.due_at <= now,
+            )
+            .update(
+                {"status": "running", "claimed_at": now, "updated_at": now},
+                synchronize_session=False,
+            )
+        )
+        if not claimed:
+            continue
+
+        run = research.ResearchScheduleRun(
+            id=secrets.token_hex(16),
+            schedule_id=schedule.id,
+            user_id=schedule.user_id,
+            due_at=due_at,
+            status="running",
+            created_at=now,
+        )
+        db.add(run)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            db.query(research.ResearchSchedule).filter(
+                research.ResearchSchedule.id == schedule.id,
+            ).update(
+                {
+                    "status": "failed",
+                    "claimed_at": None,
+                    "last_error": "Duplicate run already recorded for this due time.",
+                    "updated_at": now,
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+            failed += 1
+            continue
+
+        try:
+            sources = json.loads(schedule.sources or "[]")
+            brief = research.create_brief(
+                db,
+                schedule.user_id,
+                research.ResearchBriefCreate(topic=schedule.topic, sources=sources),
+            )
+            run.status = brief.status
+            run.brief_id = brief.id
+            run.error = None
+            run.finished_at = now
+            schedule.last_run_at = now
+            schedule.last_brief_id = brief.id
+            schedule.last_error = None
+            schedule.claimed_at = None
+            schedule.updated_at = now
+            if schedule.interval_minutes:
+                schedule.status = "scheduled"
+                schedule.due_at = now + timedelta(minutes=schedule.interval_minutes)
+            else:
+                schedule.status = "completed"
+            db.commit()
+            executed += 1
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            error = str(exc)[:500]
+            db.query(research.ResearchScheduleRun).filter(
+                research.ResearchScheduleRun.id == run.id,
+            ).update(
+                {"status": "failed", "error": error, "finished_at": now},
+                synchronize_session=False,
+            )
+            db.query(research.ResearchSchedule).filter(
+                research.ResearchSchedule.id == schedule.id,
+            ).update(
+                {
+                    "status": "failed",
+                    "claimed_at": None,
+                    "last_error": error,
+                    "updated_at": now,
+                },
+                synchronize_session=False,
+            )
+            db.commit()
+            failed += 1
+
+    return {
+        "reclaimed": reclaimed,
+        "executed": executed,
+        "failed": failed,
+    }
 
 
 def process_due_memory_extraction_jobs(
@@ -243,6 +389,8 @@ def process_due_memory_extraction_jobs(
                     commit=True,
                 )
                 proposals_created += len(created)
+                if created:
+                    create_memory_proposals_notification(db, job.user_id)
 
             db.query(models.MemoryExtractionJob).filter(
                 models.MemoryExtractionJob.id == job.id,
@@ -318,6 +466,7 @@ class ReminderScheduler:
         try:
             return {
                 "reminders": process_due_reminders(db),
+                "research": process_due_research(db),
                 "memory_extraction": process_due_memory_extraction_jobs(db),
             }
         finally:

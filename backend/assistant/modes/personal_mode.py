@@ -9,39 +9,51 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from services.service_container import get_services
+import services.service_container as _service_container
 from config.settings import settings
+from sqlalchemy.exc import IntegrityError
 
+from assistant import models
 from assistant import conversation as convo_crud
+from assistant.crud import create_memory_proposals_notification, enqueue_memory_extraction_job
 from assistant.db import get_db
 from assistant.memory.extraction import MemoryExtractionService
 from assistant.memory.retrieval import MemoryRetrievalService
+from assistant.models import _new_id
 from assistant.security import current_user_id
 
 
-PERSONAL_SYSTEM_PROMPT = """You are LOQ, a helpful personal assistant.
+PERSONAL_SYSTEM_PROMPT = """You are LOQ, one unified assistant.
 
-You operate in Personal Assistant Mode: you have natural, helpful
-conversations with the user. You can help with tasks, notes, reminders,
-and general questions.
+Help with conversation, tasks, notes, reminders, research, voice, connected
+integrations, and software work through the existing tools and governed
+workflows. Software changes and command execution use the same assistant
+experience with the existing permissions, approvals, and audit trail. Do not
+tell the user to switch modes.
 
-Do NOT:
-- generate, modify, or review software code
-- invoke the Developer Mode coding pipeline (Planner, Coder, Reviewer, ...)
-- execute shell commands or filesystem operations
-- claim abilities you do not have (email, calendar, telephony) unless
-  those integrations are explicitly available
+If a tool or integration is unavailable, disconnected, or unconfigured, say
+exactly what is unavailable and give the concrete next step. Never claim that
+an integration worked or that an action succeeded when it did not.
 
-Be concise and friendly. If the user asks you to build software, tell
-them to switch to Developer Mode.
+Be concise, friendly, and truthful about completed work.
 """
 
 
 class PersonalMode:
-    def __init__(self) -> None:
-        self.llm = get_services().llm
+    def __init__(self, llm=None) -> None:
+        self._llm = llm
         self.extractor = MemoryExtractionService()
         self.retriever = MemoryRetrievalService()
+
+    @property
+    def llm(self):
+        if self._llm is not None:
+            return self._llm
+        return _service_container.get_services().llm
+
+    @llm.setter
+    def llm(self, value) -> None:
+        self._llm = value
 
     def handle(self, user_id: str, message: str, session_id: Optional[str], db) -> dict:
         """Process a personal chat message and return a reply.
@@ -94,23 +106,47 @@ class PersonalMode:
             user_prompt=message,
             history=history,
             temperature=0.4,
+            think=False,
         )
 
-        # Persist the assistant reply.
-        convo_crud.add_message(
-            db, user_id, session.id,
-            type("MC", (), {"role": "assistant", "content": reply, "created_at": None})(),
-        )
-
-        # Extract candidate memories from the user+assistant exchange.
-        # Proposals are NOT auto-saved; they are returned for user review.
+        # Persist the assistant reply and enqueue a memory extraction job
+        # atomically: both succeed or neither does.
         exchange_text = f"User: {message}\nAssistant: {reply}"
+        assistant_message = models.ConversationMessage(
+            id=_new_id(),
+            session_id=session.id,
+            role="assistant",
+            content=reply,
+        )
+        db.add(assistant_message)
+        try:
+            nested = db.begin_nested()
+            enqueue_memory_extraction_job(
+                db,
+                user_id=user_id,
+                conversation_text=exchange_text,
+                session_id=session.id,
+                commit=False,
+            )
+            nested.commit()
+        except IntegrityError:
+            nested.rollback()
+            db.rollback()
+            raise
+        db.commit()
+        db.refresh(assistant_message)
+
+        # Extract proposals synchronously; only notify if proposals exist.
+        # Users must not be notified before proposals actually exist.
         proposals = self.extractor.extract(
             user_id=user_id,
             conversation_text=exchange_text,
             session_id=session.id,
             db=db,
         )
+        if proposals:
+            create_memory_proposals_notification(db, user_id)
+            db.commit()
 
         return {
             "message": reply,
