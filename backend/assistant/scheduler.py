@@ -29,6 +29,7 @@ import json
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -278,6 +279,16 @@ def process_due_research(
     }
 
 
+class _JobSnapshot(NamedTuple):
+    id: str
+    user_id: str
+    session_id: str | None
+    source_message_id: str | None
+    conversation_text: str
+    attempts: int
+    max_attempts: int | None
+
+
 def process_due_memory_extraction_jobs(
     db: Session,
     now: datetime | None = None,
@@ -289,11 +300,18 @@ def process_due_memory_extraction_jobs(
     Idempotent: re-running a job does not duplicate proposals because
     ``create_memory_proposal_items`` dedupes by (job_id, content_hash).
 
-    Claiming is atomic: the row is flipped to ``status='running'`` with a
-    guarded UPDATE (rowcount check) that also verifies ``attempts < max_attempts``
-    and owner scope. Stale running jobs (claimed_at older than
-    ``MEMORY_EXTRACTION_STALE_CLAIM_SECONDS``) are reclaimed to ``pending``
-    so a dead worker cannot block a job forever.
+    Claiming is atomic and durable: the row is flipped to ``status='running'``
+    with a guarded UPDATE (rowcount check) that also verifies
+    ``attempts < max_attempts`` and owner scope, increments ``attempts`` and
+    is COMMITTED before any LLM work. A worker that dies mid-job therefore
+    still consumed an attempt, so a job that always kills its worker cannot
+    loop forever. Stale running jobs (claimed_at older than
+    ``MEMORY_EXTRACTION_STALE_CLAIM_SECONDS``) return to ``pending``, or are
+    marked ``failed`` once their attempts are exhausted.
+
+    The extractor runs in strict mode: an LLM or parse failure raises and the
+    job is retried with backoff instead of being marked done with nothing
+    extracted.
 
     Returns counts so callers and tests can assert behaviour without
     wall-clock waits.
@@ -304,23 +322,30 @@ def process_due_memory_extraction_jobs(
     cutoff = now - timedelta(seconds=MEMORY_EXTRACTION_STALE_CLAIM_SECONDS)
 
     # Reclaim stale running jobs so they can be retried by another worker.
-    reclaimed = (
-        db.query(models.MemoryExtractionJob)
-        .filter(
-            models.MemoryExtractionJob.status == "running",
-            models.MemoryExtractionJob.claimed_at.isnot(None),
-            models.MemoryExtractionJob.claimed_at <= cutoff,
-        )
-        .update(
-            {
-                "status": "pending",
-                "claimed_at": None,
-                "updated_at": now,
-            },
-            synchronize_session=False,
-        )
+    job_model = models.MemoryExtractionJob
+    stale = db.query(job_model).filter(
+        job_model.status == "running",
+        job_model.claimed_at.isnot(None),
+        job_model.claimed_at <= cutoff,
     )
-    if reclaimed:
+    reclaimed = stale.filter(
+        job_model.attempts < job_model.max_attempts
+    ).update(
+        {"status": "pending", "claimed_at": None, "updated_at": now},
+        synchronize_session=False,
+    )
+    exhausted = stale.filter(
+        job_model.attempts >= job_model.max_attempts
+    ).update(
+        {
+            "status": "failed",
+            "claimed_at": None,
+            "last_error": "worker stopped before finishing; attempts exhausted",
+            "updated_at": now,
+        },
+        synchronize_session=False,
+    )
+    if reclaimed or exhausted:
         db.commit()
 
     candidates = (
@@ -335,6 +360,20 @@ def process_due_memory_extraction_jobs(
         .limit(batch_size)
         .all()
     )
+    # Plain values: the claim commit below expires ORM instances, and the
+    # failure path must use the attempt count from BEFORE the claim.
+    candidates = [
+        _JobSnapshot(
+            id=j.id,
+            user_id=j.user_id,
+            session_id=j.session_id,
+            source_message_id=j.source_message_id,
+            conversation_text=j.conversation_text,
+            attempts=j.attempts or 0,
+            max_attempts=j.max_attempts,
+        )
+        for j in candidates
+    ]
     processed = 0
     failed = 0
     proposals_created = 0
@@ -350,17 +389,20 @@ def process_due_memory_extraction_jobs(
             .update(
                 {
                     "status": "running",
+                    "attempts": models.MemoryExtractionJob.attempts + 1,
                     "claimed_at": now,
                     "updated_at": now,
                 },
                 synchronize_session=False,
             )
         )
+        db.commit()
         if not claimed:
             continue
 
         try:
             extractor = MemoryExtractionService()
+            extractor.raise_on_error = True
             proposals = extractor.extract(
                 user_id=job.user_id,
                 conversation_text=job.conversation_text,
@@ -409,7 +451,7 @@ def process_due_memory_extraction_jobs(
         except Exception as exc:  # noqa: BLE001
             db.rollback()
             error = str(exc)[:500]
-            new_attempts = (job.attempts or 0) + 1
+            new_attempts = job.attempts + 1
             max_attempts = job.max_attempts or MEMORY_EXTRACTION_MAX_ATTEMPTS
             if new_attempts >= max_attempts:
                 db.query(models.MemoryExtractionJob).filter(
@@ -445,6 +487,7 @@ def process_due_memory_extraction_jobs(
 
     return {
         "reclaimed": reclaimed,
+        "exhausted": exhausted,
         "processed": processed,
         "failed": failed,
         "proposals_created": proposals_created,

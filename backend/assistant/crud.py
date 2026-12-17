@@ -706,7 +706,12 @@ def enqueue_memory_extraction_job(
     Returns ``(job, created)``. When ``commit=False`` the row is only
     flushed so callers can participate in an outer transaction.
     """
-    text = (conversation_text or "").strip()
+    # Secrets are redacted BEFORE the snapshot is stored: the job row is
+    # durable, so a raw password/API key must never be written to it.
+    # (Imported lazily: extraction imports this module.)
+    from assistant.memory.extraction import redact_secret_text
+
+    text = redact_secret_text((conversation_text or "").strip()).strip()
     if not text:
         raise ValueError("conversation_text is required")
     key = request_key or memory_extraction_request_key(
