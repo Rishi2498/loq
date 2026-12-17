@@ -13,6 +13,7 @@ from services.service_container import get_services
 from config.settings import settings
 
 from assistant import conversation as convo_crud
+from assistant import crud
 from assistant.db import get_db
 from assistant.memory.extraction import MemoryExtractionService
 from assistant.memory.retrieval import MemoryRetrievalService
@@ -49,9 +50,9 @@ class PersonalMode:
         ``db`` is an open SQLAlchemy session. The session is created or
         resolved here, relevant memories are retrieved and included in
         the system prompt as stored user facts, the LLM is called, and
-        the assistant reply is persisted. Memory extraction proposals
-        are computed from the user+assistant exchange and returned so
-        the caller can surface them for user review.
+        the assistant reply is persisted together with a durable memory
+        extraction job (one transaction). Proposals are produced later by
+        the scheduler and reviewed explicitly by the user.
         """
         # Resolve or create the conversation session.
         if session_id:
@@ -96,21 +97,39 @@ class PersonalMode:
             temperature=0.4,
         )
 
-        # Persist the assistant reply.
-        convo_crud.add_message(
-            db, user_id, session.id,
-            type("MC", (), {"role": "assistant", "content": reply, "created_at": None})(),
-        )
-
-        # Extract candidate memories from the user+assistant exchange.
-        # Proposals are NOT auto-saved; they are returned for user review.
-        exchange_text = f"User: {message}\nAssistant: {reply}"
-        proposals = self.extractor.extract(
-            user_id=user_id,
-            conversation_text=exchange_text,
-            session_id=session.id,
-            db=db,
-        )
+        # Persist the assistant reply AND enqueue the memory extraction job
+        # in ONE transaction: either both exist or neither does, so a crash
+        # can never leave a reply whose memory candidates were silently lost
+        # (or a job pointing at a reply that was never saved).
+        #
+        # Extraction itself no longer runs here. It used to cost a second,
+        # synchronous LLM call inside the request and its proposals were
+        # only returned inline (lost if the client ignored them). The
+        # scheduler now processes the job and stores durable pending
+        # proposals that the user reviews explicitly.
+        extraction = "skipped"
+        try:
+            assistant_message = convo_crud.add_message(
+                db, user_id, session.id,
+                type("MC", (), {"role": "assistant", "content": reply, "created_at": None})(),
+                commit=False,
+            )
+            # Gate on the user's own words: assistant boilerplate such as
+            # "I'm happy to help" must not make every chat look memory-worthy.
+            if self.extractor.is_memory_worthy(message):
+                crud.enqueue_memory_extraction_job(
+                    db,
+                    user_id=user_id,
+                    conversation_text=f"User: {message}\nAssistant: {reply}",
+                    session_id=session.id,
+                    source_message_id=assistant_message.id,
+                    commit=False,
+                )
+                extraction = "queued"
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
 
         return {
             "message": reply,
@@ -127,15 +146,8 @@ class PersonalMode:
                 }
                 for m in memories
             ],
-            "memory_proposals": [
-                {
-                    "category": p.category,
-                    "content": p.content,
-                    "source_reference": p.source_reference,
-                    "importance_score": p.importance_score,
-                    "confidence_score": p.confidence_score,
-                    "reason": p.reason,
-                }
-                for p in proposals
-            ],
+            # Proposals are produced later by the scheduler and reviewed in
+            # the proposal inbox; none are returned inline any more.
+            "memory_proposals": [],
+            "memory_extraction": extraction,
         }

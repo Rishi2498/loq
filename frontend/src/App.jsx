@@ -16,6 +16,7 @@ import ReminderList from "./components/ReminderList";
 import NotificationBell from "./components/NotificationBell";
 import NotificationCenter from "./components/NotificationCenter";
 import MemoryList from "./components/MemoryList";
+import MemoryProposalInbox from "./components/MemoryProposalInbox";
 import ToolPlanDisplay from "./components/ToolPlanDisplay";
 import AgentPanel from "./components/Agents/AgentPanel";
 import LoginForm from "./components/auth/LoginForm";
@@ -90,6 +91,7 @@ function AuthenticatedApp() {
     const { logout } = useAuth();
 
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [memoryVersion, setMemoryVersion] = useState(0);
     const [consoleOpen, setConsoleOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [draft, setDraft] = useState("");
@@ -417,7 +419,10 @@ function AuthenticatedApp() {
                                 <NotificationCenter />
                                 <TaskList />
                                 <NoteList />
-                                <MemoryList />
+                                <MemoryProposalInbox
+                                    onAccepted={() => setMemoryVersion((v) => v + 1)}
+                                />
+                                <MemoryList refreshKey={memoryVersion} />
                                 <ToolPlanDisplay />
                                 <AgentPanel />
                             </div>

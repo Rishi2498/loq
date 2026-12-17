@@ -65,7 +65,13 @@ def add_message(
     user_id: str,
     session_id: str,
     data: MessageCreate,
+    commit: bool = True,
 ) -> models.ConversationMessage:
+    """Append a message to an owned session.
+
+    ``commit=False`` only flushes, so the caller can persist the message
+    and related rows (e.g. a memory extraction job) in one transaction.
+    """
     # Verify ownership of the session before appending.
     session = get_session(db, user_id, session_id)
     if session is None:
@@ -78,6 +84,9 @@ def add_message(
     )
     db.add(message)
     session.updated_at = data.created_at if hasattr(data, "created_at") else None
+    if not commit:
+        db.flush()
+        return message
     db.commit()
     db.refresh(message)
     return message

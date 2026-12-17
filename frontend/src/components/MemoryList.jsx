@@ -17,7 +17,7 @@ const CATEGORIES = [
     "important_fact",
 ];
 
-export default function MemoryList() {
+export default function MemoryList({ refreshKey = 0 }) {
     const [memories, setMemories] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -45,7 +45,7 @@ export default function MemoryList() {
 
     useEffect(() => {
         load();
-    }, [load]);
+    }, [load, refreshKey]);
 
     const handleCreate = useCallback(
         async (event) => {

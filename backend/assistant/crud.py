@@ -159,7 +159,9 @@ VALID_MEMORY_CATEGORIES = {
 }
 
 
-def create_memory(db: Session, user_id: str, data) -> models.PersonalMemory:
+def create_memory(
+    db: Session, user_id: str, data, commit: bool = True
+) -> models.PersonalMemory:
     category = data.category if data.category in VALID_MEMORY_CATEGORIES else "important_fact"
     memory = models.PersonalMemory(
         id=uuid4().hex,
@@ -171,6 +173,9 @@ def create_memory(db: Session, user_id: str, data) -> models.PersonalMemory:
         confidence_score=getattr(data, "confidence_score", 5),
     )
     db.add(memory)
+    if not commit:
+        db.flush()
+        return memory
     db.commit()
     db.refresh(memory)
     return memory
@@ -705,7 +710,12 @@ def enqueue_memory_extraction_job(
     Returns ``(job, created)``. When ``commit=False`` the row is only
     flushed so callers can participate in an outer transaction.
     """
-    text = (conversation_text or "").strip()
+    # Secrets are redacted BEFORE the snapshot is stored: the job row is
+    # durable, so a raw password/API key must never be written to it.
+    # (Imported lazily: extraction imports this module.)
+    from assistant.memory.extraction import redact_secret_text
+
+    text = redact_secret_text((conversation_text or "").strip()).strip()
     if not text:
         raise ValueError("conversation_text is required")
     key = request_key or memory_extraction_request_key(
@@ -863,3 +873,149 @@ def get_memory_proposal_item(
     )
 
 
+
+
+# ---------------------------------------------------------------------------
+# Durable memory proposal review (M13.5)
+# ---------------------------------------------------------------------------
+
+
+class ProposalConflict(Exception):
+    """The proposal was already resolved the other way (accept vs reject)."""
+
+
+class ProposalInvalid(ValueError):
+    """The review request is not acceptable (bad edits, secret content)."""
+
+
+def count_memory_proposal_items(
+    db: Session, user_id: str, *, status: Optional[str] = "pending"
+) -> int:
+    query = db.query(models.MemoryProposalItem).filter(
+        models.MemoryProposalItem.user_id == user_id,
+    )
+    if status:
+        query = query.filter(models.MemoryProposalItem.status == status)
+    return query.count()
+
+
+def resolve_memory_proposal(
+    db: Session,
+    user_id: str,
+    proposal_id: str,
+    action: str,
+    *,
+    edits: Optional[dict] = None,
+) -> tuple[models.MemoryProposalItem, Optional[models.PersonalMemory], bool]:
+    """Explicitly accept or reject one owner-scoped memory proposal.
+
+    Returns ``(proposal, memory, changed)``. ``memory`` is only set for an
+    accepted proposal. ``changed`` is False when the proposal had already
+    been resolved the same way (idempotent replay: no second memory).
+
+    * Raises ``LookupError`` when the proposal does not exist for this owner
+      (another owner's proposal is indistinguishable from a missing one).
+    * Raises ``ProposalConflict`` when it was resolved the opposite way.
+    * Raises ``ProposalInvalid`` for bad edits or secret content; the
+      proposal stays pending.
+
+    The pending -> accepted/rejected transition is a guarded UPDATE, so two
+    concurrent requests cannot both win. For accept, the PersonalMemory row,
+    ``accepted_memory_id`` and the status change commit together or not at
+    all. A PersonalMemory is NEVER created without this explicit call.
+    """
+    if action not in ("accept", "reject"):
+        raise ProposalInvalid("action must be 'accept' or 'reject'")
+
+    target = "accepted" if action == "accept" else "rejected"
+    item = get_memory_proposal_item(db, user_id, proposal_id)
+    if item is None:
+        raise LookupError("Memory proposal not found")
+
+    def _settled(row):
+        memory = None
+        if row.status == "accepted" and row.accepted_memory_id:
+            memory = get_memory(db, user_id, row.accepted_memory_id)
+        return row, memory, False
+
+    if item.status == target:
+        return _settled(item)
+    if item.status != "pending":
+        raise ProposalConflict(f"Proposal already {item.status}")
+
+    memory_data = None
+    if action == "accept":
+        from assistant.memory.extraction import contains_secret
+
+        edits = edits or {}
+        content = str(edits.get("content") or item.content or "").strip()
+        category = edits.get("category") or item.category or "important_fact"
+        importance = edits.get("importance_score") or item.importance_score or 5
+        confidence = edits.get("confidence_score") or item.confidence_score or 5
+        if not content or len(content) > 10000:
+            raise ProposalInvalid("Memory content must be 1-10000 characters")
+        if category not in VALID_MEMORY_CATEGORIES:
+            raise ProposalInvalid("Unknown memory category")
+        if not (1 <= int(importance) <= 10 and 1 <= int(confidence) <= 10):
+            raise ProposalInvalid("Scores must be between 1 and 10")
+        if contains_secret(content):
+            raise ProposalInvalid(
+                "Memory content contains a secret and cannot be stored."
+            )
+        memory_data = type(
+            "MemoryData",
+            (),
+            {
+                "category": category,
+                "content": content,
+                "source_reference": item.source_reference,
+                "importance_score": int(importance),
+                "confidence_score": int(confidence),
+            },
+        )()
+
+    now = datetime.now(timezone.utc)
+    claimed = (
+        db.query(models.MemoryProposalItem)
+        .filter(
+            models.MemoryProposalItem.id == item.id,
+            models.MemoryProposalItem.user_id == user_id,
+            models.MemoryProposalItem.status == "pending",
+        )
+        .update(
+            {"status": target, "resolved_at": now, "updated_at": now},
+            synchronize_session=False,
+        )
+    )
+    if not claimed:
+        # Lost a race: another request resolved it first. Re-read and
+        # report that outcome instead of acting twice.
+        db.rollback()
+        db.expire_all()
+        item = get_memory_proposal_item(db, user_id, proposal_id)
+        if item is None:
+            raise LookupError("Memory proposal not found")
+        if item.status == target:
+            return _settled(item)
+        raise ProposalConflict(f"Proposal already {item.status}")
+
+    memory = None
+    try:
+        if memory_data is not None:
+            memory = create_memory(db, user_id, memory_data, commit=False)
+            db.query(models.MemoryProposalItem).filter(
+                models.MemoryProposalItem.id == item.id,
+                models.MemoryProposalItem.user_id == user_id,
+            ).update(
+                {"accepted_memory_id": memory.id}, synchronize_session=False
+            )
+        db.commit()
+    except Exception:
+        db.rollback()  # proposal returns to 'pending'; no memory is left behind
+        raise
+
+    db.expire_all()
+    item = get_memory_proposal_item(db, user_id, proposal_id)
+    if memory is not None:
+        memory = get_memory(db, user_id, memory.id)
+    return item, memory, True

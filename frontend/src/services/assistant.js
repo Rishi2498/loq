@@ -239,6 +239,44 @@ export async function searchMemories(query, category) {
     return response.data;
 }
 
+// ---------------------------------------------------------------------------
+// Memory proposals: durable suggestions the user reviews explicitly.
+// Nothing becomes a memory unless acceptMemoryProposal is called.
+// ---------------------------------------------------------------------------
+
+export async function listMemoryProposals(status = "pending") {
+    const response = await assistantApi.get(
+        "/memories/proposals",
+        { params: { status }, headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function getMemoryProposalCount() {
+    const response = await assistantApi.get(
+        "/memories/proposals/count", { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function acceptMemoryProposal(proposalId, edits = {}) {
+    const response = await assistantApi.post(
+        `/memories/proposals/${encodeURIComponent(proposalId)}/accept`,
+        edits,
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
+export async function rejectMemoryProposal(proposalId) {
+    const response = await assistantApi.post(
+        `/memories/proposals/${encodeURIComponent(proposalId)}/reject`,
+        {},
+        { headers: assistantHeaders() }
+    );
+    return response.data;
+}
+
 export async function extractMemories(text) {
     const response = await assistantApi.post(
         "/memories/extract",

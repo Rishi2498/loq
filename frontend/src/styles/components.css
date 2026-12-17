@@ -2813,3 +2813,58 @@
   gap: 8px;
   padding: 0 16px 12px;
 }
+
+/* Memory proposal inbox */
+.proposal-note {
+  margin: 0;
+  padding: 0 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.proposal-count {
+  margin-left: 8px;
+}
+
+.proposal-item {
+  flex-direction: column;
+}
+
+.proposal-category {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.proposal-text {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.proposal-reason {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.proposal-edit {
+  width: 100%;
+  resize: vertical;
+}
+
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.proposal-actions button {
+  gap: 4px;
+  min-height: 32px;
+}

@@ -280,6 +280,50 @@ class MemoryReviewRequest(BaseModel):
     confidence_score: Optional[int] = Field(default=None, ge=1, le=10)
 
 
+class MemoryProposalResponse(BaseModel):
+    """A durable, pending suggestion awaiting the owner's explicit review."""
+
+    id: str
+    job_id: str
+    session_id: Optional[str] = None
+    source_message_id: Optional[str] = None
+    category: str
+    content: str
+    source_reference: Optional[str] = None
+    importance_score: int
+    confidence_score: int
+    reason: Optional[str] = None
+    status: str
+    resolved_at: Optional[datetime] = None
+    accepted_memory_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class MemoryProposalAcceptRequest(BaseModel):
+    """Optional edits applied when accepting. Unknown fields are rejected."""
+
+    content: Optional[str] = Field(default=None, min_length=1, max_length=10000)
+    category: Optional[str] = Field(default=None, max_length=50)
+    importance_score: Optional[int] = Field(default=None, ge=1, le=10)
+    confidence_score: Optional[int] = Field(default=None, ge=1, le=10)
+
+    model_config = {"extra": "forbid"}
+
+
+class MemoryProposalResolution(BaseModel):
+    proposal: MemoryProposalResponse
+    memory: Optional[MemoryResponse] = None
+    changed: bool = Field(
+        description="False when the proposal was already resolved this way (replay)."
+    )
+
+
+class MemoryProposalCountResponse(BaseModel):
+    pending: int
+
+
 # ---------------------------------------------------------------------------
 # Tool planning and execution
 # ---------------------------------------------------------------------------

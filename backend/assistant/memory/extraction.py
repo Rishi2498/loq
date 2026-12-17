@@ -134,6 +134,12 @@ EXTRACTION_JSON_SCHEMA = {
 class MemoryExtractionService:
     """Extracts candidate personal memories from conversation text."""
 
+    # Interactive callers want a failed LLM call to degrade to "no
+    # proposals". Durable background jobs set this to True so a failure
+    # raises and the job is retried instead of being marked done with
+    # nothing extracted.
+    raise_on_error = False
+
     def extract(
         self,
         user_id: str,
@@ -184,6 +190,8 @@ class MemoryExtractionService:
                 think=False,
             )
         except Exception:
+            if self.raise_on_error:
+                raise
             # LLM failure must not break conversation; return no proposals.
             return []
 
@@ -213,10 +221,17 @@ class MemoryExtractionService:
                     )
                 )
         except Exception:
+            if self.raise_on_error:
+                raise
             # Malformed JSON from the model: fail closed, no proposals.
             return []
 
         return proposals
+
+    @classmethod
+    def is_memory_worthy(cls, text: str) -> bool:
+        """Cheap local check: is there anything durable worth extracting?"""
+        return cls._looks_memory_worthy(text)
 
     @staticmethod
     def _looks_memory_worthy(text: str) -> bool:

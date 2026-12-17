@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
 from assistant import conversation as convo_crud
@@ -37,6 +37,8 @@ from assistant.schemas import (
     AssistantHealth,
     MemoryCreate, MemoryUpdate, MemoryResponse, MemorySearchRequest,
     MemoryExtractionResponse, MemoryReviewRequest,
+    MemoryProposalAcceptRequest, MemoryProposalCountResponse,
+    MemoryProposalResolution, MemoryProposalResponse,
     ToolPlanResponse, PlanAndExecuteRequest, PlanAndExecuteResponse,
     ExecutionHistoryResponse, PendingApprovalResponse, ToolPlanStepRequest,
     ReminderCreate, ReminderResponse, ReminderSnooze, NotificationResponse,
@@ -847,6 +849,91 @@ def list_memories(
         db, user_id, category=category, active_only=True, limit=limit
     )
     return [MemoryResponse.model_validate(m) for m in memories]
+
+
+# ---- Durable memory proposals (explicit review; never auto-accepted) ----
+# Declared before "/memories/{memory_id}" so "proposals" is not read as an id.
+
+@router.get("/memories/proposals", response_model=list[MemoryProposalResponse])
+def list_memory_proposals(
+    status_filter: str = Query(default="pending", alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> list[MemoryProposalResponse]:
+    if status_filter not in crud.MEMORY_PROPOSAL_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid status filter")
+    items = crud.list_memory_proposal_items(
+        db, user_id, status=status_filter, limit=limit
+    )
+    return [MemoryProposalResponse.model_validate(i) for i in items]
+
+
+@router.get("/memories/proposals/count", response_model=MemoryProposalCountResponse)
+def count_memory_proposals(
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryProposalCountResponse:
+    return MemoryProposalCountResponse(
+        pending=crud.count_memory_proposal_items(db, user_id, status="pending")
+    )
+
+
+def _resolve_proposal(
+    db: Session,
+    user_id: str,
+    proposal_id: str,
+    action: str,
+    edits: Optional[dict] = None,
+) -> MemoryProposalResolution:
+    try:
+        item, memory, changed = crud.resolve_memory_proposal(
+            db, user_id, proposal_id, action, edits=edits
+        )
+    except LookupError:
+        # Same answer for "missing" and "someone else's": no existence leak.
+        raise HTTPException(status_code=404, detail="Memory proposal not found")
+    except crud.ProposalConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except crud.ProposalInvalid as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return MemoryProposalResolution(
+        proposal=MemoryProposalResponse.model_validate(item),
+        memory=MemoryResponse.model_validate(memory) if memory is not None else None,
+        changed=changed,
+    )
+
+
+@router.post(
+    "/memories/proposals/{proposal_id}/accept",
+    response_model=MemoryProposalResolution,
+)
+def accept_memory_proposal(
+    proposal_id: str = Path(...),
+    data: Optional[MemoryProposalAcceptRequest] = None,
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryProposalResolution:
+    """Accept a pending proposal (optionally edited) into long-term memory.
+
+    Idempotent: repeating the call returns the same memory with
+    ``changed=false``. A rejected proposal cannot be accepted (409).
+    """
+    edits = data.model_dump(exclude_none=True) if data is not None else None
+    return _resolve_proposal(db, user_id, proposal_id, "accept", edits)
+
+
+@router.post(
+    "/memories/proposals/{proposal_id}/reject",
+    response_model=MemoryProposalResolution,
+)
+def reject_memory_proposal(
+    proposal_id: str = Path(...),
+    user_id: str = Depends(current_user_id),
+    db: Session = Depends(get_db),
+) -> MemoryProposalResolution:
+    """Reject a pending proposal. Idempotent; an accepted one cannot be (409)."""
+    return _resolve_proposal(db, user_id, proposal_id, "reject")
 
 
 @router.get("/memories/{memory_id}", response_model=MemoryResponse)
