@@ -346,6 +346,7 @@ def client(fresh_db, monkeypatch):
         extraction,
         "_service_container",
         SimpleNamespace(get_services=lambda: fake_services),
+        raising=False,
     )
     return TestClient(app)
 
