@@ -168,12 +168,12 @@ class Settings(BaseSettings):
 
     # Comma-separated list. Defaults to the actual Vite dev/preview
     # origins so the UI keeps working without a wildcard.
-    CORS_ORIGINS: str = Field(
+    ALLOWED_ORIGINS: str = Field(
         default=(
             "http://127.0.0.1:5173,http://localhost:5173,"
             "http://127.0.0.1:4173,http://localhost:4173"
         ),
-        validation_alias="LOQAI_CORS_ORIGINS",
+        validation_alias="LOQAI_ALLOWED_ORIGINS",
     )
 
     # ---------------------------------------------------------
@@ -344,7 +344,7 @@ class Settings(BaseSettings):
 
         return [
             origin.strip()
-            for origin in self.CORS_ORIGINS.split(",")
+            for origin in self.ALLOWED_ORIGINS.split(",")
             if origin.strip()
         ]
 
