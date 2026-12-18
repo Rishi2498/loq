@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 import assistant.db as db_module
 from assistant.db import init_db
-from assistant import auth, auth_crud, models
+from assistant import auth, auth_crud, crud, models
 
 
 # ---------------------------------------------------------------------------
@@ -379,17 +379,42 @@ class TestMigration:
                 pass
 
     def test_existing_database_data_preserved(self, fresh_db, client):
-        """Data created before migration is preserved after upgrade."""
-        # Create a reminder via the API (this uses init_db, not alembic)
+        """Data created before migration is preserved after upgrade.
+
+        A reminder is inserted directly at the CRUD layer with a due_at in
+        the past (simulating legacy pre-migration data that current API
+        validation would reject). The record must still be queryable through
+        the API, proving data survives without depending on the API
+        accepting an expired reminder.
+        """
         _register(client, username="alice")
         token = _login(client, username="alice").json()["access_token"]
-        client.post(
-            "/api/assistant/reminders",
-            json={"title": "Pre-migration reminder", "due_at": "2026-12-01T10:00:00+00:00"},
-            headers={"Authorization": f"Bearer {token}"},
-        )
 
-        # Verify it exists
+        # Insert legacy pre-migration data directly (bypasses the API's
+        # future-due validation) to simulate data that existed before the
+        # current schema.
+        session = next(db_module.get_db())
+        try:
+            crud.create_reminder(
+                session,
+                "dev-user",
+                type(
+                    "RC",
+                    (),
+                    {
+                        "title": "Pre-migration reminder",
+                        "due_at": datetime(
+                            2026, 11, 1, 10, 0, 0, tzinfo=timezone.utc
+                        ),
+                        "timezone": "UTC",
+                        "related_task_id": None,
+                    },
+                )(),
+            )
+        finally:
+            session.close()
+
+        # Verify it is still queryable through the API (data preserved).
         response = client.get(
             "/api/assistant/reminders",
             headers={"Authorization": f"Bearer {token}"},
