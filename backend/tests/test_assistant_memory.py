@@ -339,8 +339,7 @@ def client(fresh_db, monkeypatch):
             return iter([])
 
     fake_services = type("S", (), {"llm": FakeLLM()})()
-    monkeypatch.setattr("assistant.memory.extraction.get_services", lambda: fake_services)
-    monkeypatch.setattr("assistant.modes.personal_mode.get_services", lambda: fake_services)
+    monkeypatch.setattr("services.service_container.get_services", lambda: fake_services)
     return TestClient(app)
 
 
