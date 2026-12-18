@@ -27,7 +27,7 @@ jobs:
       - name: Run backend M13 tests
         working-directory: ./backend
         run: |
-          python -m pytest tests/test_memory_extraction_jobs.py tests/test_memory_project_scope.py tests/test_memory_extraction_scheduler.py tests/test_memory_proposal_review.py tests/test_memory_chat_transaction.py tests/test_migration_notification_dedup.py tests/test_assistant_memory.py tests/test_assistant_routes.py -q
+          python -m pytest tests/test_memory_extraction_jobs.py tests/test_memory_project_scope.py tests/test_memory_extraction_scheduler.py tests/test_memory_proposal_review.py tests/test_memory_chat_transaction.py tests/test_migration_notification_dedup.py tests/test_research.py tests/test_assistant_memory.py tests/test_assistant_routes.py -q
 
       - name: Run backend regression suites
         working-directory: ./backend
