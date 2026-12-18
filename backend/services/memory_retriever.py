@@ -21,11 +21,13 @@ class MemoryRetriever:
         query: str,
         top_k: int = 10,
         max_tokens: int = 5000,
+        project_id: str | None = None,
     ) -> list[dict]:
 
         results = self.semantic_search.search(
             query=query,
             top_k=top_k,
+            project_id=project_id,
         )
 
         results = self._remove_duplicates(results)
@@ -47,12 +49,14 @@ class MemoryRetriever:
         query: str,
         top_k: int = 10,
         max_tokens: int = 5000,
+        project_id: str | None = None,
     ) -> dict:
         print("\nSearching repository...")
         files = self.retrieve(
             query=query,
             top_k=top_k,
             max_tokens=max_tokens,
+            project_id=project_id,
         )
         print("Retrieved results:", len(files))
 

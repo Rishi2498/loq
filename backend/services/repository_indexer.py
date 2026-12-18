@@ -15,9 +15,14 @@ class RepositoryIndexer:
     def index_repository(
         self,
         repository_path: str | Path,
+        project_id: str | None = None,
     ):
 
         repository_path = Path(repository_path)
+
+        # Default the scope to the repository folder name, which for a
+        # LoqAI project is its project id (workspace/<project_id>).
+        scope = str(project_id).strip() if project_id else repository_path.name
 
         vectors = []
 
@@ -78,6 +83,7 @@ class RepositoryIndexer:
                     "file_path": str(file),
                     "language": file.suffix,
                     "chunk_type": "file",
+                    "project_id": scope,
                 },
 
             )

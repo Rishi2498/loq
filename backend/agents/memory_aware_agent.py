@@ -168,6 +168,8 @@ class MemoryAwareAgent(BaseAgent):
 
             top_k=top_k,
 
+            project_id=self._project_scope(state),
+
         )
 
         cache[query] = memory
@@ -179,6 +181,27 @@ class MemoryAwareAgent(BaseAgent):
         )
 
         return memory
+
+    # ---------------------------------------------------------
+
+    def _project_scope(self, state: AgentState) -> str | None:
+        """
+        Resolve the project id that memory access must be restricted
+        to. The active project is recorded in the run metadata; without
+        it, retrieval stays unscoped for backward compatibility.
+        """
+
+        metadata = getattr(state, "metadata", {}) or {}
+
+        for key in ("project_id", "active_project_id", "project"):
+
+            value = metadata.get(key)
+
+            if isinstance(value, str) and value.strip():
+
+                return value.strip()
+
+        return None
     # ---------------------------------------------------------
 
     def get_repository_context(

@@ -307,16 +307,32 @@ class ChromaVectorStore:
 
         top_k: int = 5,
 
+        where: dict | None = None,
+
     ) -> list[dict]:
         """
         Performs semantic similarity search.
+
+        ``where`` restricts results by metadata (for example
+        ``{"project_id": "2026..."}``) so one project's repository
+        memory is never returned for another project.
         """
+
+        query_args = {
+
+            "query_embeddings": [query_embedding],
+
+            "n_results": top_k,
+
+        }
+
+        if where:
+
+            query_args["where"] = where
 
         result = self.collection.query(
 
-            query_embeddings=[query_embedding],
-
-            n_results=top_k,
+            **query_args
 
         )
 

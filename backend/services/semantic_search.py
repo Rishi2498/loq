@@ -45,10 +45,15 @@ class SemanticSearch:
 
         top_k: int = 5,
 
+        project_id: str | None = None,
+
     ) -> list[dict]:
 
         """
         Semantic repository search.
+
+        When ``project_id`` is given the search is restricted to that
+        project's indexed files.
         """
 
         embedding = self.embedding_service.embed(
@@ -57,11 +62,19 @@ class SemanticSearch:
 
         )
 
+        where = None
+
+        if project_id:
+
+            where = {"project_id": str(project_id)}
+
         return self.vector_store.search(
 
             embedding,
 
             top_k,
+
+            where=where,
 
         )
 
