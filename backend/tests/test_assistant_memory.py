@@ -16,6 +16,7 @@ Covers:
 import json
 import os
 import tempfile
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 import assistant.db as db_module
 from assistant.db import get_db, init_db
 from assistant import crud
+import assistant.memory.extraction as extraction
 from assistant.memory.extraction import (
     MemoryExtractionService,
     contains_secret,
@@ -340,6 +342,11 @@ def client(fresh_db, monkeypatch):
 
     fake_services = type("S", (), {"llm": FakeLLM()})()
     monkeypatch.setattr("services.service_container.get_services", lambda: fake_services)
+    monkeypatch.setattr(
+        extraction,
+        "_service_container",
+        SimpleNamespace(get_services=lambda: fake_services),
+    )
     return TestClient(app)
 
 
