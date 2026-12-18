@@ -73,6 +73,29 @@ class Settings(BaseSettings):
 
     LOG_LEVEL: str = "INFO"
 
+    # Directory for application log output. Anchored to the backend
+    # directory (never CWD) so E2E/diagnostic runs can redirect logs
+    # into a disposable directory without touching production logs.
+    LOG_DIR: str = Field(
+        default="logs",
+        validate_default=True,
+        validation_alias="LOQAI_LOG_DIR",
+    )
+
+    # Default Docker sandbox image. Configurable but defaults to the
+    # historical image so unrelated workloads are not silently changed.
+    SANDBOX_IMAGE: str = Field(
+        default="python:3.12-slim",
+        validation_alias="LOQAI_SANDBOX_IMAGE",
+    )
+
+    # Sandbox image used for test workloads (pytest preinstalled).
+    # Built before execution; packages are never installed at runtime.
+    SANDBOX_TEST_IMAGE: str = Field(
+        default="loqai/sandbox-test:python3.12-pytest",
+        validation_alias="LOQAI_SANDBOX_TEST_IMAGE",
+    )
+
     FASTAPI_PORT: int = 8000
 
     FRONTEND_PORT: int = 5173
@@ -107,60 +130,6 @@ class Settings(BaseSettings):
 
     EXECUTOR_TEMPERATURE: float = 0.2
 
-    # ---------------------------------------------------------
-    # CORS
-    # ---------------------------------------------------------
-    # Comma-separated list of allowed origins. Defaults to the local
-    # React dev server. Never "*" in production.
-    # ---------------------------------------------------------
-
-    ALLOWED_ORIGINS: str = "http://127.0.0.1:5173,http://localhost:5173"
-
-    # ---------------------------------------------------------
-    # Personal assistant database (SQLite for local dev, PostgreSQL
-    # compatible via SQLAlchemy URL). Kept physically separate from
-    # ChromaDB project memory.
-    # ---------------------------------------------------------
-
-    ASSISTANT_DB_PATH: str = "memory/assistant.sqlite"
-
-    # ---------------------------------------------------------
-    # Comma-separated identities that hold the full assistant tool
-    # permission set. Development default is the dev identity only;
-    # Phase 7 replaces this with real per-user grants.
-    # ---------------------------------------------------------
-
-    ASSISTANT_OWNER_IDS: str = "dev-user"
-
-    # ---------------------------------------------------------
-    # Reminders. ASSISTANT_DEFAULT_TIMEZONE is a development
-    # default used only when a reminder (or user profile, once
-    # user profiles exist) carries no explicit timezone; it is
-    # never a universal production assumption.
-    # ---------------------------------------------------------
-
-    ASSISTANT_DEFAULT_TIMEZONE: str = "Asia/Kolkata"
-
-    ASSISTANT_SCHEDULER_ENABLED: bool = True
-
-    ASSISTANT_SCHEDULER_INTERVAL_SECONDS: float = 30.0
-
-    # ---------------------------------------------------------
-    # Authentication (Phase 4B.1)
-    #
-    # When AUTH_REQUIRED is true, all protected endpoints require a
-    # valid JWT Bearer token; the X-User-Id header is ignored.
-    # When false (development default), X-User-Id header is trusted
-    # with a dev-user fallback for backward compatibility.
-    # Never enable insecure header-based identity in production.
-    # ---------------------------------------------------------
-
-    AUTH_REQUIRED: bool = Field(
-        default=False,
-        validate_default=True,
-        validation_alias="LOQAI_AUTH_REQUIRED",
-    )
-
     TEST_MODE: bool = Field(
         default=False,
         validate_default=True,
@@ -168,12 +137,134 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------
-    # Email / SMTP (Phase 4B.2)
+    # Security
     #
-    # Used for password reset and email verification. Credentials must
-    # come from environment variables — never hardcoded.
+    # Auth is enforced only when an API key is configured (or
+    # REQUIRE_AUTH is set), so localhost development and the existing
+    # UI keep working with no configuration. Supply
+    # LOQAI_API_KEY=<secret> (and optionally LOQAI_REQUIRE_AUTH=1) to
+    # protect the mutating API routes. The service is never meant to
+    # be bound to a public interface.
     # ---------------------------------------------------------
 
+    API_KEY: str = Field(
+        default="",
+        validation_alias="LOQAI_API_KEY",
+    )
+
+    REQUIRE_AUTH: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_REQUIRE_AUTH",
+    )
+
+    # When true, consequential/destructive routes additionally require
+    # an explicit `X-LoQAI-Confirm: true` header.
+    REQUIRE_CONFIRMATION: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_REQUIRE_CONFIRMATION",
+    )
+
+    # Comma-separated list. Defaults to the actual Vite dev/preview
+    # origins so the UI keeps working without a wildcard.
+    CORS_ORIGINS: str = Field(
+        default=(
+            "http://127.0.0.1:5173,http://localhost:5173,"
+            "http://127.0.0.1:4173,http://localhost:4173"
+        ),
+        validation_alias="LOQAI_CORS_ORIGINS",
+    )
+
+    # ---------------------------------------------------------
+    # Command execution limits
+    # ---------------------------------------------------------
+
+    COMMAND_TIMEOUT_MAX: int = 900
+
+    COMMAND_OUTPUT_LIMIT: int = 200_000
+
+    # Extra executables (comma separated) permitted by the command
+    # policy in addition to the built-in allowlist.
+    COMMAND_ALLOW_EXTRA: str = Field(
+        default="",
+        validation_alias="LOQAI_COMMAND_ALLOW_EXTRA",
+    )
+
+    # ---------------------------------------------------------
+    # Automation tools
+    #
+    # Tool *execution* is opt-in. The status endpoint
+    # (``GET /api/tools``) is always available so availability is
+    # observable, but no terminal/browser/desktop operation can run
+    # until ``LOQAI_ENABLE_TOOLS`` is set. Desktop input control is a
+    # second, independent switch (``LOQAI_ENABLE_DESKTOP``) because
+    # driving the user's mouse/keyboard is strictly more invasive
+    # than running an allow-listed command.
+    # ---------------------------------------------------------
+
+    TOOLS_ENABLED: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_ENABLE_TOOLS",
+    )
+
+    DESKTOP_ENABLED: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_ENABLE_DESKTOP",
+    )
+
+    BROWSER_HEADLESS: bool = Field(
+        default=True,
+        validate_default=True,
+        validation_alias="LOQAI_BROWSER_HEADLESS",
+    )
+
+    BROWSER_TIMEOUT_MS: int = 30000
+
+    BROWSER_MAX_LINKS: int = 100
+
+    ASSISTANT_DB_PATH: str = "memory/assistant.sqlite"
+    ASSISTANT_OWNER_IDS: str = "dev-user"
+    ASSISTANT_DEFAULT_TIMEZONE: str = "Asia/Kolkata"
+    ASSISTANT_SCHEDULER_ENABLED: bool = True
+    ASSISTANT_SCHEDULER_INTERVAL_SECONDS: float = 30.0
+    TTS_SERVICE: str = "http://127.0.0.1:8001"
+    WAKE_WORD_MODEL_PATH: str = Field(
+        default="",
+        validation_alias="LOQAI_WAKE_WORD_MODEL_PATH",
+    )
+    WAKE_WORD_PHRASE: str = Field(
+        default="Hey LOQ",
+        validation_alias="LOQAI_WAKE_WORD_PHRASE",
+    )
+    WAKE_WORD_THRESHOLD: float = Field(
+        default=0.5,
+        validation_alias="LOQAI_WAKE_WORD_THRESHOLD",
+    )
+    WAKE_WORD_COOLDOWN_SECONDS: float = Field(
+        default=5.0,
+        validation_alias="LOQAI_WAKE_WORD_COOLDOWN_SECONDS",
+    )
+    GOOGLE_CLIENT_ID: str = Field(
+        default="",
+        validation_alias="GOOGLE_CLIENT_ID",
+    )
+    GOOGLE_CLIENT_SECRET: str = Field(
+        default="",
+        validation_alias="GOOGLE_CLIENT_SECRET",
+    )
+    GOOGLE_REDIRECT_URI: str = Field(
+        default="http://127.0.0.1:8000/api/assistant/email/oauth/callback",
+        validation_alias="GOOGLE_REDIRECT_URI",
+    )
+
+    AUTH_REQUIRED: bool = Field(
+        default=False,
+        validate_default=True,
+        validation_alias="LOQAI_AUTH_REQUIRED",
+    )
     SMTP_HOST: str = Field(
         default="",
         validation_alias="LOQAI_SMTP_HOST",
@@ -202,32 +293,22 @@ class Settings(BaseSettings):
         default=True,
         validation_alias="LOQAI_SMTP_USE_TLS",
     )
-
-    # Email verification link expiry (minutes).
     EMAIL_VERIFICATION_EXPIRY_MINUTES: int = Field(
         default=60,
         validation_alias="LOQAI_EMAIL_VERIFICATION_EXPIRY_MINUTES",
     )
-
-    # Password reset link expiry (minutes).
     PASSWORD_RESET_EXPIRY_MINUTES: int = Field(
         default=30,
         validation_alias="LOQAI_PASSWORD_RESET_EXPIRY_MINUTES",
     )
-
-    # Refresh token expiry (days).
     REFRESH_TOKEN_EXPIRY_DAYS: int = Field(
         default=7,
         validation_alias="LOQAI_REFRESH_TOKEN_EXPIRY_DAYS",
     )
-
-    # Access token expiry (minutes).
     ACCESS_TOKEN_EXPIRY_MINUTES: int = Field(
         default=60,
         validation_alias="LOQAI_ACCESS_TOKEN_EXPIRY_MINUTES",
     )
-
-    # Rate limiting: max requests per window per identifier.
     RATE_LIMIT_REQUESTS: int = Field(
         default=30,
         validation_alias="LOQAI_RATE_LIMIT_REQUESTS",
@@ -236,16 +317,54 @@ class Settings(BaseSettings):
         default=60,
         validation_alias="LOQAI_RATE_LIMIT_WINDOW_SECONDS",
     )
-
-    # Rate limiting strictly enforced on auth endpoints when true.
     RATE_LIMIT_AUTH_ENDPOINTS: bool = Field(
         default=True,
         validation_alias="LOQAI_RATE_LIMIT_AUTH_ENDPOINTS",
     )
+    ENABLE_LANGGRAPH_ORCHESTRATOR: bool = Field(
+        default=True,
+        validation_alias="LOQAI_ENABLE_LANGGRAPH_ORCHESTRATOR",
+    )
+    ENABLE_LANGCHAIN_ADAPTERS: bool = Field(
+        default=True,
+        validation_alias="LOQAI_ENABLE_LANGCHAIN_ADAPTERS",
+    )
+    ENABLE_MCP_SERVER: bool = Field(
+        default=True,
+        validation_alias="LOQAI_ENABLE_MCP_SERVER",
+    )
+
+    @property
+    def auth_required(self) -> bool:
+
+        return bool(self.API_KEY) or self.REQUIRE_AUTH
+
+    @property
+    def cors_origins(self) -> list[str]:
+
+        return [
+            origin.strip()
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+    @property
+    def command_allow_extra(self) -> set[str]:
+
+        return {
+            name.strip().lower()
+            for name in self.COMMAND_ALLOW_EXTRA.split(",")
+            if name.strip()
+        }
+
+    # ---------------------------------------------------------
+    # Paths must not depend on the current working directory.
+    # ---------------------------------------------------------
 
     @field_validator(
         "WORKSPACE",
         "CHROMA_DIR",
+        "LOG_DIR",
         mode="after",
     )
     @classmethod
