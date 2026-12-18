@@ -16,7 +16,6 @@ Covers:
 import json
 import os
 import tempfile
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,7 +23,6 @@ from fastapi.testclient import TestClient
 import assistant.db as db_module
 from assistant.db import get_db, init_db
 from assistant import crud
-import assistant.memory.extraction as extraction
 from assistant.memory.extraction import (
     MemoryExtractionService,
     contains_secret,
@@ -323,31 +321,22 @@ def test_personal_memory_separate_from_developer_memory(fresh_db):
 def client(fresh_db, monkeypatch):
     from api.app import app
 
-    class FakeLLM:
-        def generate(self, *a, **k):
-            return json.dumps({
-                "proposals": [
-                    {
-                        "category": "profile",
-                        "content": "Extracted fact from chat.",
-                        "importance_score": 6,
-                        "confidence_score": 7,
-                        "reason": "User mentioned it.",
-                    }
-                ]
-            })
+    from services.llm_service import LLMService
 
-        def generate_stream(self, *a, **k):
-            return iter([])
+    def fake_generate(self, *a, **k):
+        return json.dumps({
+            "proposals": [
+                {
+                    "category": "profile",
+                    "content": "Extracted fact from chat.",
+                    "importance_score": 6,
+                    "confidence_score": 7,
+                    "reason": "User mentioned it.",
+                }
+            ]
+        })
 
-    fake_services = type("S", (), {"llm": FakeLLM()})()
-    monkeypatch.setattr("services.service_container.get_services", lambda: fake_services)
-    monkeypatch.setattr(
-        extraction,
-        "_service_container",
-        SimpleNamespace(get_services=lambda: fake_services),
-        raising=False,
-    )
+    monkeypatch.setattr(LLMService, "generate", fake_generate)
     return TestClient(app)
 
 
