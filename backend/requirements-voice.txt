@@ -1,0 +1,7 @@
+# Optional voice dependencies (installed separately from the backend).
+#
+# openwakeword pulls tflite-runtime, which publishes no wheel for Python 3.14,
+# so it is kept out of backend/requirements.txt to avoid breaking the critical
+# CI install path. Wake-word capability is preserved here and can be installed
+# with: pip install -r requirements-voice.txt
+openwakeword==0.6.0

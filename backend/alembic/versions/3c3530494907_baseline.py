@@ -154,11 +154,11 @@ def upgrade() -> None:
                     'assistant_notifications', ['user_id'], unique=False)
     op.create_index(op.f('ix_assistant_notifications_reminder_id'),
                     'assistant_notifications', ['reminder_id'], unique=False)
-    op.create_unique_constraint(
-        'uq_notification_reminder_cycle',
-        'assistant_notifications',
-        ['reminder_id', 'due_at']
-    )
+    with op.batch_alter_table('assistant_notifications') as batch_op:
+        batch_op.create_unique_constraint(
+            'uq_notification_reminder_cycle',
+            ['reminder_id', 'due_at']
+        )
 
     # --- tool_executions ---
     op.create_table(
@@ -220,8 +220,8 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_tool_executions_user_id'), table_name='tool_executions')
     op.drop_table('tool_executions')
 
-    op.drop_constraint('uq_notification_reminder_cycle',
-                       table_name='assistant_notifications')
+    with op.batch_alter_table('assistant_notifications') as batch_op:
+        batch_op.drop_constraint('uq_notification_reminder_cycle')
     op.drop_index(op.f('ix_assistant_notifications_reminder_id'),
                   table_name='assistant_notifications')
     op.drop_index(op.f('ix_assistant_notifications_user_id'),

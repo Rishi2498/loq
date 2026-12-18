@@ -141,7 +141,9 @@ alembic==1.15.2
 # Phase 4B.2: Voice & notifications
 edge-tts==7.3.1
 faster-whisper==1.2.1
-openwakeword==0.6.0
+
+# openwakeword is declared in backend/requirements-voice.txt (installed
+# separately; it pulls tflite-runtime which has no wheel on Python 3.14).
 
 # Phase 8: MCP protocol integration
 mcp==1.30.0

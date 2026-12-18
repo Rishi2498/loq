@@ -24,6 +24,12 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
 
+      - name: Install voice dependencies (optional, best-effort)
+        working-directory: ./backend
+        continue-on-error: true
+        run: |
+          pip install -r requirements-voice.txt
+
       - name: Run backend M13 tests
         working-directory: ./backend
         run: |
