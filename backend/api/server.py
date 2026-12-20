@@ -6,8 +6,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routes import router
+from api.workspaces import router as workspaces_router
 from api.voice import router as voice_router
 from api.middleware import RequestLoggingMiddleware
+from api.security import ApiKeyMiddleware
 from api.exceptions import register_exception_handlers
 from api.assistant_routes import router as assistant_router
 from api.auth_routes import router as auth_router
@@ -71,14 +73,22 @@ app = FastAPI(
 
 # ---------------------------------------------------------
 # Middleware
+#
+# Registration order matters: the last middleware added is the
+# outermost, so CORSMiddleware wraps everything (it must answer
+# preflight before auth), and ApiKeyMiddleware sits inside it.
 # ---------------------------------------------------------
+
+app.add_middleware(RequestLoggingMiddleware)
+
+app.add_middleware(ApiKeyMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_parse_allowed_origins(settings.ALLOWED_ORIGINS),
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "Accept"],
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # ---------------------------------------------------------
@@ -86,6 +96,7 @@ app.add_middleware(
 # ---------------------------------------------------------
 
 app.include_router(router)
+app.include_router(workspaces_router)
 app.include_router(
     voice_router,
     prefix="/voice",
@@ -94,7 +105,6 @@ app.include_router(
 app.include_router(auth_router)
 app.include_router(assistant_router)
 app.include_router(monitoring_router)
-app.add_middleware(RequestLoggingMiddleware)
 register_exception_handlers(app)
 # ---------------------------------------------------------
 # Root
@@ -106,4 +116,15 @@ def root():
         "application": "LoqAI",
         "version": "1.0.0",
         "status": "running",
+    }
+
+# ---------------------------------------------------------
+# Health Check
+# ---------------------------------------------------------
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy",
+        "service": "LoqAI API",
     }

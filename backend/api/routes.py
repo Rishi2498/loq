@@ -18,6 +18,7 @@ from api.dependencies import (
     get_controller,
     get_engine
 )
+from api.auth_deps import DEV_USER_ID, get_generate_user_id
 
 from collaboration.execution_controller import ExecutionController
 from collaboration.collaboration_engine import CollaborationEngine
@@ -30,6 +31,7 @@ from services.command_runner import CommandRunner
 from services.project_registry import (
     ProjectNotFound,
     ProjectPathError,
+    ProjectNotOwned,
     get_registry,
 )
 from services.workspace_opener import (
@@ -862,6 +864,7 @@ def _register_project_run(
     state: AgentState,
     request: str,
     target_metadata: dict,
+    owner_id: str | None = None,
 ) -> dict:
     """
     Persist a completed run into the project registry and return the
@@ -883,6 +886,7 @@ def _register_project_run(
         record = registry.register(
             project_id,
             state.workspace,
+            owner_id=owner_id or target_metadata.get("owner_id"),
             name=(
                 state.project_name
                 or target_metadata.get("project_name")
@@ -1005,6 +1009,7 @@ def _new_project_workspace() -> Path:
 def _resolve_request_target(
     data: dict,
     prompt: str,
+    current_user: str = DEV_USER_ID,
 ) -> tuple[Path, dict]:
     """
     Decide which workspace a request runs against.
@@ -1048,8 +1053,18 @@ def _resolve_request_target(
                     f"Project '{project_id}' is not a known "
                     "project. Pick one from the project list."
                 ),
-                [r.summary() for r in registry.list()[:10]],
+                [
+                    r.summary()
+                    for r in registry.list()
+                    if not r.owner_id or r.owner_id == current_user
+                ][:10],
                 reference=project_id,
+            )
+
+        if record.owner_id and record.owner_id != current_user:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Project '{project_id}' is not owned by the current user.",
             )
 
         workspace = registry.assert_editable(project_id)
@@ -1059,6 +1074,7 @@ def _resolve_request_target(
             "project_name": record.name,
             "mode": "modify",
             "edit_mode": True,
+            "owner_id": record.owner_id or current_user,
         }
 
     # -------------------------------------------------
@@ -1068,7 +1084,10 @@ def _resolve_request_target(
 
     if reference or prompt.strip():
 
-        record, candidates = registry.resolve(reference or None)
+        record, candidates = registry.resolve(
+            reference or None,
+            owner_id=current_user,
+        )
 
         if record is not None:
 
@@ -1079,6 +1098,7 @@ def _resolve_request_target(
                 "project_name": record.name,
                 "mode": "modify",
                 "edit_mode": True,
+                "owner_id": record.owner_id or current_user,
             }
 
         if len(candidates) > 1:
@@ -1122,6 +1142,7 @@ def _resolve_request_target(
         "project_id": workspace.name,
         "mode": "create",
         "edit_mode": False,
+        "owner_id": current_user,
     }
 
 
@@ -1132,6 +1153,7 @@ def _resolve_request_target(
 @router.post("/generate")
 def generate(
     data: dict,
+    current_user: str = Depends(get_generate_user_id),
     controller: ExecutionController = Depends(get_controller)
 ):
 
@@ -1148,6 +1170,7 @@ def generate(
                 or data.get("user_request")
                 or ""
             ),
+            current_user,
         )
 
     except SelectionRequired as exc:
@@ -1190,6 +1213,7 @@ def generate(
             result,
             data.get("prompt", ""),
             target_metadata,
+            owner_id=current_user,
         )
 
 
@@ -1263,6 +1287,7 @@ def generate(
 )
 async def generate_stream(
     data:dict,
+    current_user: str = Depends(get_generate_user_id),
     controller:ExecutionController = Depends(get_controller)
 ):
 
@@ -1549,6 +1574,7 @@ async def generate_stream(
 
 @router.get("/metrics")
 def metrics(
+    current_user: str = Depends(get_generate_user_id),
     engine:CollaborationEngine = Depends(get_engine)
 ):
 
@@ -1569,6 +1595,7 @@ def metrics(
 
 @router.get("/events")
 def events(
+    current_user: str = Depends(get_generate_user_id),
     engine:CollaborationEngine = Depends(get_engine)
 ):
 
@@ -1589,6 +1616,7 @@ def events(
 
 @router.get("/status")
 def status(
+    current_user: str = Depends(get_generate_user_id),
     engine:CollaborationEngine = Depends(get_engine)
 ):
 
@@ -1605,7 +1633,9 @@ def status(
 
 
 @router.post("/review")
-def review():
+def review(
+    current_user: str = Depends(get_generate_user_id),
+):
 
     return {
 
@@ -1625,7 +1655,9 @@ def review():
 
 
 @router.post("/fix")
-def fix():
+def fix(
+    current_user: str = Depends(get_generate_user_id),
+):
 
     return {
 
@@ -1645,7 +1677,9 @@ def fix():
 
 
 @router.post("/run")
-def run():
+def run(
+    current_user: str = Depends(get_generate_user_id),
+):
 
     return {
 
@@ -1784,8 +1818,15 @@ def _iter_persisted_projects():
             state,
         )
 
+def _project_is_owned_by(record, current_user: str) -> bool:
+    owner_id = record.owner_id if record is not None else ""
+    return (owner_id or DEV_USER_ID) == current_user
+
+
 @router.get("/projects")
-def list_projects():
+def list_projects(
+    current_user: str = Depends(get_generate_user_id),
+):
 
     registry = get_registry()
 
@@ -1796,6 +1837,7 @@ def list_projects():
     projects = [
         record.summary()
         for record in registry.list()
+        if _project_is_owned_by(record, current_user)
     ]
 
     return {
@@ -1808,6 +1850,7 @@ def list_projects():
 @router.get("/projects/{project_id}")
 def get_project(
     project_id: str,
+    current_user: str = Depends(get_generate_user_id),
 ):
     """
     Return one registered project.
@@ -1881,6 +1924,16 @@ def get_project(
             detail=f"Project '{project_id}' not found.",
         )
 
+    if not _project_is_owned_by(record, current_user):
+
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Project '{project_id}' is not owned by the "
+                "current user."
+            ),
+        )
+
     state_file = workspace / ".loq" / "project_state.json"
 
     state = None
@@ -1918,6 +1971,7 @@ def get_project(
 @router.get("/projects/{project_id}/files")
 def get_project_files(
     project_id: str,
+    current_user: str = Depends(get_generate_user_id),
 ):
     """
     List the files currently in a project workspace.
@@ -1940,6 +1994,16 @@ def get_project_files(
         ) from exc
 
     record = registry.get(project_id)
+
+    if record is not None and not _project_is_owned_by(record, current_user):
+
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Project '{project_id}' is not owned by the "
+                "current user."
+            ),
+        )
 
     excluded = {".loq", "node_modules", "__pycache__", ".git"}
 
@@ -1982,10 +2046,27 @@ def vscode_status():
 @router.post("/projects/{project_id}/open-vscode")
 def open_project_in_vscode(
     project_id: str,
+    current_user: str = Depends(get_generate_user_id),
 ):
     """
     Open a project workspace in VS Code.
     """
+
+    registry = get_registry()
+
+    try:
+        record = registry.get(project_id)
+    except Exception:
+        record = None
+
+    if record is not None and not _project_is_owned_by(record, current_user):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Project '{project_id}' is not owned by the "
+                "current user."
+            ),
+        )
 
     opener = get_opener()
 
