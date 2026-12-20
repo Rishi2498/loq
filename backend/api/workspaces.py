@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from api.auth_deps import get_generate_user_id
+from api.auth_deps import DEV_USER_ID, get_generate_user_id
 from api.security import confirmation_required
 from config.settings import settings
 from models.agent_state import build_error_records, select_unresolved_errors
@@ -66,9 +66,41 @@ def _summary_payload(record) -> dict:
     }
 
 
+def _is_owned_by(record, current_user: str) -> bool:
+    owner_id = record.owner_id if record is not None else ""
+    return (owner_id or DEV_USER_ID) == current_user
+
+
+def _require_owned_project(
+    registry,
+    project_id: str,
+    current_user: str,
+    *,
+    validate_workspace: bool = False,
+):
+    if validate_workspace:
+        try:
+            registry.workspace_for(project_id)
+        except ProjectPathError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ProjectNotFound as exc:
+            raise _http_not_found(exc) from exc
+
+    record = registry.get(project_id)
+    if record is None:
+        raise _http_not_found(f"Project '{project_id}' not found.")
+    if not _is_owned_by(record, current_user):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Project '{project_id}' is not owned by the current user.",
+        )
+    return record
+
+
 def _resolve_or_active(
     project_id: str | None = None,
     reference: str | None = None,
+    current_user: str = DEV_USER_ID,
 ) -> tuple[str, str]:
     """Resolve (project_id, mode) using explicit id, name reference,
     or the active project. Raises HTTPException 409 when ambiguous.
@@ -77,18 +109,19 @@ def _resolve_or_active(
     registry = _registry()
 
     if project_id:
-        record = registry.get(project_id)
-        if record is None:
-            raise _http_not_found(f"Unknown project: {project_id}")
+        _require_owned_project(registry, project_id, current_user)
         registry.assert_editable(project_id)
         return project_id, "explicit"
 
     ref = str(reference or "").strip()
     if ref:
-        record, candidates = registry.resolve(ref)
-        if record is not None:
+        record, candidates = registry.resolve(ref, owner_id=current_user)
+        if record is not None and _is_owned_by(record, current_user):
             return record.id, "reference"
-        if candidates:
+        owned_candidates = [c for c in candidates if _is_owned_by(c, current_user)]
+        if len(owned_candidates) == 1:
+            return owned_candidates[0].id, "reference"
+        if owned_candidates:
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -97,7 +130,7 @@ def _resolve_or_active(
                         f"'{ref}' matches more than one project. "
                         "Select the project first."
                     ),
-                    "candidates": [_summary_payload(c) for c in candidates[:10]],
+                    "candidates": [_summary_payload(c) for c in owned_candidates[:10]],
                 },
             )
         raise _http_not_found(f"No project matches '{ref}'.")
@@ -105,10 +138,11 @@ def _resolve_or_active(
     active = get_active_store().get()
     if active:
         pid = str(active.get("project_id") or "")
-        if registry.get(pid) is not None:
+        active_record = registry.get(pid)
+        if active_record is not None and _is_owned_by(active_record, current_user):
             return pid, "active"
 
-    records = registry.list()
+    records = [r for r in registry.list() if _is_owned_by(r, current_user)]
     if len(records) == 1:
         return records[0].id, "single"
     if len(records) > 1:
@@ -126,19 +160,12 @@ def _resolve_or_active(
     raise _http_not_found("No projects exist yet.")
 
 
-def _project_details(project_id: str) -> dict:
+def _project_details(project_id: str, current_user: str) -> dict:
     registry = _registry()
-
-    try:
-        workspace = registry.workspace_for(project_id)
-    except ProjectPathError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ProjectNotFound as exc:
-        raise _http_not_found(exc) from exc
-
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
+    record = _require_owned_project(
+        registry, project_id, current_user, validate_workspace=True
+    )
+    workspace = registry.workspace_for(project_id)
 
     state: dict = ProjectState(workspace).load_dict()
 
@@ -198,13 +225,19 @@ def _project_details(project_id: str) -> dict:
 # ---------------------------------------------------------
 
 @router.get("", summary="List available LoqAI projects")
-def list_workspaces():
+def list_workspaces(current_user: str = Depends(get_generate_user_id)):
     registry = _registry()
+    records = [r for r in registry.list() if _is_owned_by(r, current_user)]
+    active = get_active_store().get()
+    if active:
+        active_record = registry.get(str(active.get("project_id") or ""))
+        if active_record is None or not _is_owned_by(active_record, current_user):
+            active = None
     return {
-        "projects": [_summary_payload(r) for r in registry.list()],
-        "count": len(registry.list()),
+        "projects": [_summary_payload(r) for r in records],
+        "count": len(records),
         "workspace_root": str(registry.root),
-        "active": get_active_store().get(),
+        "active": active,
     }
 
 
@@ -258,7 +291,7 @@ def create_workspace(
 # ---------------------------------------------------------
 
 @router.get("/active/current", summary="Get the active project")
-def get_active_workspace():
+def get_active_workspace(current_user: str = Depends(get_generate_user_id)):
     active = get_active_store().get()
     if active is None:
         return {"active": None, "project": None}
@@ -267,6 +300,8 @@ def get_active_workspace():
     record = registry.get(str(active.get("project_id") or ""))
     if record is None:
         return {"active": active, "project": None, "stale": True}
+    if not _is_owned_by(record, current_user):
+        return {"active": None, "project": None}
 
     return {"active": active, "project": _summary_payload(record)}
 
@@ -281,30 +316,34 @@ def select_active_workspace(
         raise HTTPException(status_code=400, detail="project_id is required.")
 
     registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Unknown project: {project_id}")
+    record = _require_owned_project(registry, project_id, current_user)
     registry.assert_editable(project_id)
-
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
 
     active = get_active_store().set(project_id, reason="selected")
     return {"success": True, "active": active, "project": _summary_payload(record)}
 
 
 @router.delete("/active/current", summary="Clear the active project")
-def clear_active_workspace():
+def clear_active_workspace(current_user: str = Depends(get_generate_user_id)):
+    active = get_active_store().get()
+    if active:
+        registry = _registry()
+        pid = str(active.get("project_id") or "")
+        record = registry.get(pid)
+        if record is not None and not _is_owned_by(record, current_user):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Project '{pid}' is not owned by the current user.",
+            )
     get_active_store().clear()
     return {"success": True, "active": None}
 
 
 @router.post("/resolve", summary="Resolve a follow-up to one project")
-def resolve_workspace(data: dict | None = None):
+def resolve_workspace(
+    data: dict | None = None,
+    current_user: str = Depends(get_generate_user_id),
+):
     """Resolve "modify this project" style follow-ups.
 
     Body: ``{"project_id"?, "reference"?}``. Falls back to the
@@ -316,6 +355,7 @@ def resolve_workspace(data: dict | None = None):
     project_id, mode = _resolve_or_active(
         project_id=str(data.get("project_id") or "").strip() or None,
         reference=str(data.get("reference") or data.get("project_reference") or ""),
+        current_user=current_user,
     )
     return {"project_id": project_id, "mode": mode}
 
@@ -325,8 +365,11 @@ def resolve_workspace(data: dict | None = None):
 # ---------------------------------------------------------
 
 @router.get("/{project_id}", summary="Project metadata + status + evaluation")
-def get_workspace(project_id: str):
-    return _project_details(project_id)
+def get_workspace(
+    project_id: str,
+    current_user: str = Depends(get_generate_user_id),
+):
+    return _project_details(project_id, current_user)
 
 
 # ---------------------------------------------------------
@@ -334,7 +377,14 @@ def get_workspace(project_id: str):
 # ---------------------------------------------------------
 
 @router.get("/{project_id}/files", summary="Safe project-relative file tree")
-def get_workspace_files(project_id: str, tree: bool = False):
+def get_workspace_files(
+    project_id: str,
+    tree: bool = False,
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     try:
         files = workspace_service.list_files(project_id)
     except ProjectPathError as exc:
@@ -357,7 +407,14 @@ def get_workspace_files(project_id: str, tree: bool = False):
 
 
 @router.get("/{project_id}/inspect", summary="Inspect one directory level")
-def inspect_workspace(project_id: str, path: str = ""):
+def inspect_workspace(
+    project_id: str,
+    path: str = "",
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     try:
         return workspace_service.inspect_directory(project_id, path)
     except ProjectPathError as exc:
@@ -373,7 +430,14 @@ def inspect_workspace(project_id: str, path: str = ""):
 # ---------------------------------------------------------
 
 @router.get("/{project_id}/files/{file_path:path}", summary="Read a file")
-def read_workspace_file(project_id: str, file_path: str):
+def read_workspace_file(
+    project_id: str,
+    file_path: str,
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     try:
         return workspace_service.read_file(project_id, file_path)
     except ProjectPathError as exc:
@@ -396,16 +460,7 @@ def create_workspace_file(
     data: dict,
     current_user: str = Depends(get_generate_user_id),
 ):
-    registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
+    _require_owned_project(_registry(), project_id, current_user)
     rel = str((data or {}).get("path") or "").strip()
     content = str((data or {}).get("content") or "")
     if not rel:
@@ -431,16 +486,7 @@ def write_workspace_file(
     data: dict,
     current_user: str = Depends(get_generate_user_id),
 ):
-    registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
+    _require_owned_project(_registry(), project_id, current_user)
     content = str((data or {}).get("content") or "")
     try:
         return workspace_service.write_file(project_id, file_path, content)
@@ -461,16 +507,7 @@ def patch_workspace_file(
     data: dict,
     current_user: str = Depends(get_generate_user_id),
 ):
-    registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
+    _require_owned_project(_registry(), project_id, current_user)
     data = data or {}
     old = str(data.get("old") or "")
     new = str(data.get("new") or "")
@@ -499,16 +536,7 @@ def delete_workspace_file(
     file_path: str,
     current_user: str = Depends(get_generate_user_id),
 ):
-    registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
+    _require_owned_project(_registry(), project_id, current_user)
     try:
         return workspace_service.delete_file(project_id, file_path)
     except ProjectPathError as exc:
@@ -529,16 +557,7 @@ def move_workspace_file(
     data: dict,
     current_user: str = Depends(get_generate_user_id),
 ):
-    registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
+    _require_owned_project(_registry(), project_id, current_user)
     data = data or {}
     src = str(data.get("source") or data.get("src") or "").strip()
     dest = str(data.get("destination") or data.get("dest") or "").strip()
@@ -565,7 +584,13 @@ def move_workspace_file(
 # ---------------------------------------------------------
 
 @router.get("/{project_id}/evaluation", summary="Latest evaluation (no re-run)")
-def get_evaluation(project_id: str):
+def get_evaluation(
+    project_id: str,
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     try:
         return evaluation_engine.evaluate(project_id)
     except ProjectPathError as exc:
@@ -579,16 +604,7 @@ def run_evaluation(
     project_id: str,
     current_user: str = Depends(get_generate_user_id),
 ):
-    registry = _registry()
-    record = registry.get(project_id)
-    if record is None:
-        raise _http_not_found(f"Project '{project_id}' not found.")
-    owner_id = record.owner_id if record is not None else ""
-    if (owner_id or "dev-user") != current_user:
-        raise HTTPException(
-            status_code=403,
-            detail=f"Project '{project_id}' is not owned by the current user.",
-        )
+    _require_owned_project(_registry(), project_id, current_user)
     try:
         result = evaluation_engine.evaluate(project_id)
     except ProjectPathError as exc:
@@ -603,7 +619,11 @@ def run_evaluation(
     summary="Evaluate + recommend repair",
     dependencies=[Depends(confirmation_required("repair-project"))],
 )
-def repair_advice(project_id: str, data: dict | None = None):
+def repair_advice(
+    project_id: str,
+    data: dict | None = None,
+    current_user: str = Depends(get_generate_user_id),
+):
     """Evaluate → repair → re-evaluate helper.
 
     Does not duplicate the execution controller: it evaluates the
@@ -613,6 +633,9 @@ def repair_advice(project_id: str, data: dict | None = None):
     this project, followed by a re-evaluation.
     """
 
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     try:
         result = evaluation_engine.evaluate(project_id)
     except ProjectPathError as exc:
@@ -656,7 +679,13 @@ def repair_advice(project_id: str, data: dict | None = None):
 # ---------------------------------------------------------
 
 @router.get("/{project_id}/vscode", summary="VS Code + workspace inspection")
-def inspect_vscode(project_id: str):
+def inspect_vscode(
+    project_id: str,
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     opener = get_opener()
     try:
         return opener.inspect(project_id)
@@ -667,7 +696,13 @@ def inspect_vscode(project_id: str):
 
 
 @router.post("/{project_id}/vscode/open", summary="Open project in VS Code")
-def open_workspace_vscode(project_id: str):
+def open_workspace_vscode(
+    project_id: str,
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     opener = get_opener()
     try:
         return opener.open(project_id)
@@ -687,7 +722,14 @@ def open_workspace_vscode(project_id: str):
 
 
 @router.post("/{project_id}/vscode/open-file", summary="Open a file in VS Code")
-def open_file_vscode(project_id: str, data: dict):
+def open_file_vscode(
+    project_id: str,
+    data: dict,
+    current_user: str = Depends(get_generate_user_id),
+):
+    _require_owned_project(
+        _registry(), project_id, current_user, validate_workspace=True
+    )
     rel = str((data or {}).get("path") or "").strip()
     if not rel:
         raise HTTPException(status_code=400, detail="path is required.")
