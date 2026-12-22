@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-import traceback
+import logging
 
 from fastapi import FastAPI
 from fastapi import Request
 from fastapi.responses import JSONResponse
+
+from config.settings import settings
+
+logger = logging.getLogger("LoqAI.API")
 
 
 # ---------------------------------------------------------
@@ -74,17 +78,38 @@ def register_exception_handlers(
 
     ):
 
-        traceback.print_exc()
+        # Full detail goes to the server log only; clients get a generic
+        # message so internal paths and driver errors are never exposed.
+        logger.error(
+            "Unhandled API exception on %s %s",
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
+
+        # Starlette runs this handler outside CORSMiddleware, so allowed
+        # origins must be echoed here for the browser to read the 500.
+        headers = {}
+
+        origin = request.headers.get("origin")
+
+        if origin and origin in settings.cors_origins:
+
+            headers["access-control-allow-origin"] = origin
+
+            headers["vary"] = "Origin"
 
         return JSONResponse(
 
             status_code=500,
 
+            headers=headers,
+
             content={
 
                 "success": False,
 
-                "error": str(exc),
+                "error": "Internal server error.",
 
             },
 

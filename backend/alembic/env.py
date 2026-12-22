@@ -1,7 +1,9 @@
 from logging.config import fileConfig
+from pathlib import Path
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
+from sqlalchemy.engine import make_url
 
 from alembic import context
 
@@ -54,6 +56,18 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _ensure_sqlite_parent_dir(url_value: str | None) -> None:
+    if not url_value:
+        return
+    url = make_url(url_value)
+    if not url.drivername.startswith("sqlite"):
+        return
+    database = url.database
+    if not database or database == ":memory:" or url.query.get("mode") == "memory":
+        return
+    Path(database).parent.mkdir(parents=True, exist_ok=True)
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode.
 
@@ -61,8 +75,11 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    section = config.get_section(config.config_ini_section, {})
+    _ensure_sqlite_parent_dir(section.get("sqlalchemy.url"))
+
     connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
+        section,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )

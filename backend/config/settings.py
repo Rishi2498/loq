@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -265,6 +265,10 @@ class Settings(BaseSettings):
         validate_default=True,
         validation_alias="LOQAI_AUTH_REQUIRED",
     )
+    JWT_SECRET: str = Field(
+        default="",
+        validation_alias="LOQAI_JWT_SECRET",
+    )
     SMTP_HOST: str = Field(
         default="",
         validation_alias="LOQAI_SMTP_HOST",
@@ -374,6 +378,31 @@ class Settings(BaseSettings):
     ) -> str:
 
         return resolve_path(value)
+
+    @model_validator(mode="after")
+    def _require_jwt_secret_in_production(self) -> "Settings":
+
+        if self.AUTH_REQUIRED and not self.JWT_SECRET:
+
+            raise ValueError(
+
+                "LOQAI_JWT_SECRET is required when LOQAI_AUTH_REQUIRED=true. "
+
+                "Set it to a strong random value (at least 16 characters)."
+
+            )
+
+        if self.AUTH_REQUIRED and len(self.JWT_SECRET) < 16:
+
+            raise ValueError(
+
+                "LOQAI_JWT_SECRET must be at least 16 characters long "
+
+                "when LOQAI_AUTH_REQUIRED=true."
+
+            )
+
+        return self
 
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,

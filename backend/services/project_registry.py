@@ -75,6 +75,11 @@ class ProjectRecord(BaseModel):
     framework: str = ""
     language: str = ""
 
+    # Owner identity (user id). Empty means a legacy record created
+    # before ownership was enforced; ownership is not required for such
+    # records until they are touched by an authenticated owner.
+    owner_id: str = ""
+
     created_at: str = Field(default_factory=_utc_now)
     updated_at: str = Field(default_factory=_utc_now)
 
@@ -136,6 +141,16 @@ class ProjectPathError(ValueError):
     """The project path is not a safe, allowed workspace."""
 
 
+class ProjectNotOwned(PermissionError):
+    """The requested project is not owned by the current user."""
+
+    def __init__(self, project_id: str):
+        super().__init__(
+            f"Project '{project_id}' is not owned by the current user."
+        )
+        self.project_id = project_id
+
+
 class ProjectRegistry:
     """
     Persistent, process-safe index of projects under one root.
@@ -193,7 +208,21 @@ class ProjectRegistry:
             # recovered by `backfill`.
             records = {}
 
+        repaired = False
+
+        for project_id, record in records.items():
+            try:
+                local = safe_child(self.root, project_id)
+            except PathSafetyError:
+                continue
+            if local.is_dir() and record.workspace != str(local):
+                record.workspace = str(local)
+                repaired = True
+
         self._records = records
+
+        if repaired:
+            self._flush()
 
         return records
 
@@ -291,6 +320,23 @@ class ProjectRegistry:
 
         return record
 
+    def require_owner(self, project_id: str, user_id: str) -> ProjectRecord:
+        """
+        Return the project record when ``user_id`` owns it.
+
+        Raises ``ProjectNotFound`` when the project is unknown and
+        ``ProjectNotOwned`` when the record has an established owner
+        that differs from ``user_id``. Records with an empty owner_id
+        (legacy, pre-ownership) pass through unchanged.
+        """
+
+        record = self.require(project_id)
+
+        if record.owner_id and record.owner_id != user_id:
+            raise ProjectNotOwned(project_id)
+
+        return record
+
     def list(self) -> list[ProjectRecord]:
         with self._lock:
             records = list(self._load().values())
@@ -306,6 +352,7 @@ class ProjectRegistry:
     def resolve(
         self,
         reference: str | None,
+        owner_id: str | None = None,
     ) -> tuple[ProjectRecord | None, list[ProjectRecord]]:
         """
         Map a user reference such as ``"this project"`` or a project
@@ -319,6 +366,13 @@ class ProjectRegistry:
 
         with self._lock:
             records = list(self._load().values())
+
+        if owner_id is not None:
+            records = [
+                record
+                for record in records
+                if (record.owner_id or "dev-user") == owner_id
+            ]
 
         ref = str(reference or "").strip()
 
@@ -360,10 +414,15 @@ class ProjectRegistry:
         self,
         project_id: str,
         workspace: str | Path,
+        owner_id: str | None = None,
         **fields: Any,
     ) -> ProjectRecord:
         """
         Create or refresh the record for a project id.
+
+        When ``owner_id`` is provided for a new project it is stored as
+        the project's owner. Existing records keep their owner unless
+        ``owner_id`` is explicitly passed.
         """
 
         with self._lock:
@@ -384,10 +443,16 @@ class ProjectRegistry:
                     id=project_id,
                     workspace=str(path),
                     created_at=_utc_now(),
+                    owner_id=owner_id or "",
                 )
                 records[project_id] = existing
 
             existing.workspace = str(path)
+
+            # Only (re)set ownership when explicitly provided, so a
+            # re-registration never strips an established owner.
+            if owner_id is not None:
+                existing.owner_id = owner_id
 
             for key, value in fields.items():
                 if value is None:

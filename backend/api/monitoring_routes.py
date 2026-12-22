@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import socket
+import logging
 import requests
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
 
 from assistant.db import get_db
 from assistant.security import get_current_user_id
@@ -35,11 +37,13 @@ def readiness_check():
     # 1. Database check
     try:
         db = next(get_db())
-        db.execute("SELECT 1")
+        db.execute(text("SELECT 1"))
         db.close()
         checks["database"] = "ok"
-    except Exception as exc:
-        checks["database"] = f"error: {exc}"
+    except Exception:
+        # Detail stays in the server log; the probe is unauthenticated.
+        logging.getLogger("LoqAI.API").exception("Readiness database check failed")
+        checks["database"] = "error"
         ready = False
 
     # 2. Scheduler check
