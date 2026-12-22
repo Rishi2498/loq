@@ -1056,12 +1056,12 @@ def _resolve_request_target(
                 [
                     r.summary()
                     for r in registry.list()
-                    if not r.owner_id or r.owner_id == current_user
+                    if _project_is_owned_by(r, current_user)
                 ][:10],
                 reference=project_id,
             )
 
-        if record.owner_id and record.owner_id != current_user:
+        if not _project_is_owned_by(record, current_user):
             raise HTTPException(
                 status_code=403,
                 detail=f"Project '{project_id}' is not owned by the current user.",
@@ -1074,7 +1074,7 @@ def _resolve_request_target(
             "project_name": record.name,
             "mode": "modify",
             "edit_mode": True,
-            "owner_id": record.owner_id or current_user,
+            "owner_id": record.owner_id or DEV_USER_ID,
         }
 
     # -------------------------------------------------
@@ -1090,6 +1090,11 @@ def _resolve_request_target(
         )
 
         if record is not None:
+            if not _project_is_owned_by(record, current_user):
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Project '{record.id}' is not owned by the current user.",
+                )
 
             workspace = registry.assert_editable(record.id)
 
@@ -1098,9 +1103,10 @@ def _resolve_request_target(
                 "project_name": record.name,
                 "mode": "modify",
                 "edit_mode": True,
-                "owner_id": record.owner_id or current_user,
+                "owner_id": record.owner_id or DEV_USER_ID,
             }
 
+        candidates = [c for c in candidates if _project_is_owned_by(c, current_user)]
         if len(candidates) > 1:
 
             shown = [
@@ -1413,6 +1419,7 @@ async def generate_stream(
         workspace, target_metadata = _resolve_request_target(
             data,
             str(prompt),
+            current_user,
         )
 
     except SelectionRequired as exc:
@@ -1995,7 +2002,14 @@ def get_project_files(
 
     record = registry.get(project_id)
 
-    if record is not None and not _project_is_owned_by(record, current_user):
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail=f"Project '{project_id}' not found.",
+        )
+
+    if not _project_is_owned_by(record, current_user):
 
         raise HTTPException(
             status_code=403,
@@ -2054,12 +2068,15 @@ def open_project_in_vscode(
 
     registry = get_registry()
 
-    try:
-        record = registry.get(project_id)
-    except Exception:
-        record = None
+    record = registry.get(project_id)
 
-    if record is not None and not _project_is_owned_by(record, current_user):
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Project '{project_id}' not found.",
+        )
+
+    if not _project_is_owned_by(record, current_user):
         raise HTTPException(
             status_code=403,
             detail=(

@@ -371,7 +371,7 @@ class ProjectRegistry:
             records = [
                 record
                 for record in records
-                if not record.owner_id or record.owner_id == owner_id
+                if (record.owner_id or "dev-user") == owner_id
             ]
 
         ref = str(reference or "").strip()
