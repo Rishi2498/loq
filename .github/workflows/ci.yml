@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, m13-local, m13-completion]
+    branches: [master, m13-local, m13-completion, m13-browser-ssrf-pr]
   pull_request:
     branches: [master, m13-local, m13-completion]
 
@@ -38,7 +38,7 @@ jobs:
       - name: Run backend regression suites
         working-directory: ./backend
         run: |
-          python -m pytest tests/test_projects_routes.py tests/test_security.py tests/test_security_auth.py tests/test_stage1_auth.py -q
+          python -m pytest tests/test_projects_routes.py tests/test_security.py tests/test_security_auth.py tests/test_stage1_auth.py tests/test_browser_ssrf.py -q
 
       - name: Verify Alembic migration chain
         working-directory: ./backend
