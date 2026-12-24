@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, m13-local, m13-completion]
+    branches: [master, m13-local, m13-completion, m13-ci-coverage]
   pull_request:
     branches: [master, m13-local, m13-completion]
 
@@ -38,7 +38,7 @@ jobs:
       - name: Run backend regression suites
         working-directory: ./backend
         run: |
-          python -m pytest tests/test_projects_routes.py tests/test_security.py tests/test_security_auth.py tests/test_stage1_auth.py -q
+          python -m pytest tests/test_projects_routes.py tests/test_security.py tests/test_security_auth.py tests/test_stage1_auth.py tests/test_workspaces_auth.py tests/test_pr2_security_regressions.py -q
 
       - name: Verify Alembic migration chain
         working-directory: ./backend
@@ -46,6 +46,60 @@ jobs:
           python -m alembic upgrade head
           python -m alembic downgrade base
           python -m alembic upgrade head
+
+  backend-full-suite-report:
+    # Report-only: never blocks merges. Shows real pass/fail counts for the whole suite.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Install voice dependencies (optional, best-effort)
+        working-directory: ./backend
+        continue-on-error: true
+        run: |
+          pip install -r requirements-voice.txt
+
+      - name: Run full backend suite (report only)
+        working-directory: ./backend
+        continue-on-error: true
+        run: |
+          set +e
+          python -m pytest tests -q --tb=line -rfE -p no:cacheprovider 2>&1 | tee ../full-suite.log
+          echo "pytest exit code: ${PIPESTATUS[0]}" >> ../full-suite.log
+
+      - name: Summarize results
+        if: always()
+        run: |
+          {
+            echo "## Backend full suite (report only, non-blocking)"
+            echo
+            echo '```'
+            tail -n 1 full-suite.log | head -n 0
+            grep -E "^(FAILED|ERROR) " full-suite.log | head -n 100
+            grep -E "passed|failed|error" full-suite.log | tail -n 2
+            tail -n 1 full-suite.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload full suite log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-suite-log
+          path: full-suite.log
 
   frontend:
     runs-on: ubuntu-latest
