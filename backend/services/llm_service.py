@@ -26,6 +26,7 @@ from typing import Optional, List, Dict
 from config.settings import settings
 from utils.logger import logger
 from utils.logger import LoggerService
+from services import ai_providers, provider_config
 
 logger = LoggerService.get_logger("LLM")
 
@@ -40,6 +41,28 @@ class LLMService:
         )
 
         logger.info("LLM Service initialized.")
+
+    # ==========================================================
+    # Provider routing (Settings -> AI Providers)
+    # ==========================================================
+
+    def _route(self, model: Optional[str]):
+        """Return (provider, model, api_key) for this call.
+
+        No saved default, or Ollama as default: Ollama behaviour is unchanged.
+        Per-agent model names are preserved; only calls that use the default
+        model name follow a model the user selected for Ollama.
+        For a cloud provider every call uses that provider's selected model
+        (per-agent Ollama model names do not exist there).
+        """
+        active = provider_config.get_active()
+
+        if active is None or active.provider == "ollama":
+            if active and active.model and model in (None, settings.DEFAULT_MODEL):
+                model = active.model
+            return "ollama", model or settings.DEFAULT_MODEL, None
+
+        return active.provider, active.model, active.api_key
 
     # ==========================================================
     # Build Messages
@@ -86,18 +109,32 @@ class LLMService:
 
 
     def generate(
-    self,
-    system_prompt: str,
-    user_prompt: str,
-    model: Optional[str] = None,
-    history: Optional[List[Dict]] = None,
-    json_mode: bool = False,
-    json_schema: Optional[Dict] = None,
-    temperature: float = 0.2,
-):
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        model: Optional[str] = None,
+        history: Optional[List[Dict]] = None,
+        json_mode: bool = False,
+        json_schema: Optional[Dict] = None,
+        temperature: float = 0.2,
+        think: Optional[bool] = None,
+    ):
 
-        if model is None:
-            model = settings.DEFAULT_MODEL
+        provider, model, api_key = self._route(model)
+
+        logger.info(f"Calling {provider} model: {model}")
+
+        if provider != "ollama":
+            return ai_providers.generate(
+                provider,
+                api_key,
+                model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                history=history,
+                json_mode=json_mode or bool(json_schema),
+                temperature=temperature,
+            )
 
         messages = self._build_messages(
             system_prompt=system_prompt,
@@ -105,7 +142,7 @@ class LLMService:
             history=history,
         )
 
-        logger.info(f"Calling model: {model}")
+        extra = {} if think is None else {"think": think}
 
         response = self.client.chat(
             model=model,
@@ -119,22 +156,38 @@ class LLMService:
             options={
                 "temperature": temperature,
             },
+            **extra,
         )
 
         return response["message"]["content"]
-    
-    def generate_stream(
-    self,
-    system_prompt: str,
-    user_prompt: str,
-    model: Optional[str] = None,
-    history: Optional[List[Dict]] = None,
-    json_mode: bool = False,
-    temperature: float = 0.2,
-):
 
-        if model is None:
-            model = settings.DEFAULT_MODEL
+    def generate_stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        model: Optional[str] = None,
+        history: Optional[List[Dict]] = None,
+        json_mode: bool = False,
+        temperature: float = 0.2,
+        think: Optional[bool] = None,
+    ):
+
+        provider, model, api_key = self._route(model)
+
+        logger.info(f"Calling {provider} model: {model}")
+
+        if provider != "ollama":
+            yield from ai_providers.generate_stream(
+                provider,
+                api_key,
+                model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                history=history,
+                json_mode=json_mode,
+                temperature=temperature,
+            )
+            return
 
         messages = self._build_messages(
             system_prompt=system_prompt,
@@ -142,7 +195,7 @@ class LLMService:
             history=history,
         )
 
-        logger.info(f"Calling model: {model}")
+        extra = {} if think is None else {"think": think}
 
         response = self.client.chat(
             model=model,
@@ -152,6 +205,7 @@ class LLMService:
             options={
                 "temperature": temperature,
             },
+            **extra,
         )
 
         for chunk in response:
@@ -159,6 +213,7 @@ class LLMService:
             if "message" in chunk:
 
                 yield chunk["message"]["content"]
+
     # ==========================================================
     # Planner Model
     # ==========================================================

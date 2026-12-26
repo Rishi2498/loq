@@ -19,6 +19,7 @@ import MemoryList from "./components/MemoryList";
 import ToolPlanDisplay from "./components/ToolPlanDisplay";
 import AgentPanel from "./components/Agents/AgentPanel";
 import LoginForm from "./components/auth/LoginForm";
+import AIProvidersSettings from "./components/settings/AIProvidersSettings";
 
 import { useAuth } from "./context/AuthContext";
 
@@ -524,10 +525,13 @@ function AuthenticatedApp() {
                             </div>
                         </dl>
 
+                        <AIProvidersSettings />
+
                         <p className="settings-note">
-                            Model, agent and workspace settings are managed
-                            in the LoqAI backend configuration, not in
-                            the browser.
+                            AI provider keys and the default model are saved
+                            on the LoqAI backend. Per-agent models and
+                            workspace settings are still managed in the
+                            backend configuration.
                         </p>
                     </div>
                 </div>

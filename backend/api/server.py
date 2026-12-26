@@ -14,6 +14,7 @@ from api.exceptions import register_exception_handlers
 from api.assistant_routes import router as assistant_router
 from api.auth_routes import router as auth_router
 from api.monitoring_routes import router as monitoring_router
+from api.ai_providers import router as ai_providers_router
 from assistant.db import init_db
 from assistant.scheduler import start_scheduler, stop_scheduler
 from config.settings import settings
@@ -105,6 +106,7 @@ app.include_router(
 app.include_router(auth_router)
 app.include_router(assistant_router)
 app.include_router(monitoring_router)
+app.include_router(ai_providers_router)
 register_exception_handlers(app)
 # ---------------------------------------------------------
 # Root
