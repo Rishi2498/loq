@@ -399,3 +399,20 @@ class MemoryProposalItem(Base):
         UniqueConstraint("job_id", "content_hash", name="uq_memory_proposal_job_content"),
     )
 
+
+class AIProviderConfig(Base):
+    """Installation-wide configuration for one AI provider.
+
+    ``encrypted_key`` holds the API key encrypted with ``services.secret_box``;
+    the plaintext key is never stored or returned by the API. ``key_hint`` is
+    a masked display value (last 4 characters only).
+    """
+
+    __tablename__ = "ai_provider_config"
+
+    provider = Column(String, primary_key=True)
+    encrypted_key = Column(Text, nullable=True)
+    key_hint = Column(String, nullable=True)
+    selected_model = Column(String, nullable=True)
+    is_default = Column(Integer, nullable=False, default=0)
+    updated_at = Column(UTCDateTime, server_default=func.now(), onupdate=func.now())

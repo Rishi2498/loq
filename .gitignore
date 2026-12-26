@@ -92,3 +92,7 @@ backend/package.json
 backend/debug_router_output.txt
 backend/test_output.txt
 backend/test_result.txt
+
+# Encryption key for saved AI provider API keys (never commit)
+.loqai_secrets.key
+**/.loqai_secrets.key

@@ -231,6 +231,9 @@ class Settings(BaseSettings):
     ASSISTANT_SCHEDULER_ENABLED: bool = True
     ASSISTANT_SCHEDULER_INTERVAL_SECONDS: float = 30.0
     TTS_SERVICE: str = "http://127.0.0.1:8001"
+    # Optional Fernet key used to encrypt saved AI provider API keys. When
+    # empty, a key file next to the assistant database is created and used.
+    SECRETS_KEY: str = Field(default="", validation_alias="LOQAI_SECRETS_KEY")
     WAKE_WORD_MODEL_PATH: str = Field(
         default="",
         validation_alias="LOQAI_WAKE_WORD_MODEL_PATH",
